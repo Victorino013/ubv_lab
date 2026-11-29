@@ -1,0 +1,13 @@
+.git
+.github
+.opencode
+database
+storage
+tests
+README.md
+.htaccess
+.gitignore
+*.sql
+*.md
+*.lock
+*.log

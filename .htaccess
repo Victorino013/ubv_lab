@@ -1,0 +1,11 @@
+Options -Indexes
+
+DirectoryIndex index.php
+
+<FilesMatch "(^\.|\.(sql|md|lock|log|ini|bak|json)$)">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_alias.c>
+    RedirectMatch 403 "(^|/)\.[^/]+"
+</IfModule>

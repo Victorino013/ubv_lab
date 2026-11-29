@@ -1,0 +1,14 @@
+# Credenciales y archivos locales (NUNCA subir a GitHub)
+storage/smtp_config.json
+storage/installed.lock
+.env
+.env.*
+*.log
+*.bak
+
+# Configuración interna del agente / IDE
+.opencode/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
