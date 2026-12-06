@@ -416,13 +416,6 @@ h1, h2, h3, h4, h5, h6 {
     box-shadow: var(--shadow-sm);
 }
 
-.whatsapp-dispatch-box {
-    padding: .85rem;
-    background: var(--success-tint);
-    border: 1px solid var(--success-border);
-    border-radius: var(--radius);
-}
-
 .btn-link {
     color: var(--muted);
     text-decoration: none;

@@ -43,12 +43,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
             case 'enviar_codigo_telefono':
                 $delivery = AuthService::enviarCodigoTelefono();
-                if (!empty($delivery['whatsapp_url'])) {
-                    flash('success', 'Código de 6 dígitos listo para tu WhatsApp (' . ($delivery['masked_phone'] ?? '') . '). Pulsa el botón verde para abrir el mensaje.');
-                } elseif (SmsService::isWhatsappProvider($delivery['provider'] ?? null)) {
-                    flash('success', 'Código de 6 dígitos enviado automáticamente a tu WhatsApp (' . ($delivery['masked_phone'] ?? '') . ').');
+                if (SmsService::isWhatsappProvider()) {
+                    flash('success', 'Código de 6 dígitos enviado a tu WhatsApp (' . ($delivery['masked_phone'] ?? '') . ').');
                 } else {
-                    flash('success', 'Código de 6 dígitos enviado al teléfono ' . ($delivery['masked_phone'] ?? '') . '. Revise sus mensajes.');
+                    flash('success', 'Código de 6 dígitos enviado por SMS al teléfono ' . ($delivery['masked_phone'] ?? '') . '.');
                 }
                 redirect('recuperar.php');
 
@@ -109,9 +107,8 @@ try {
         'sms_code_active' => false,
         'sms_resend_wait' => 0,
         'sms_ready' => false,
-        'sms_provider' => 'whatsapp_direct',
-        'sms_provider_label' => 'WhatsApp directo',
-        'sms_whatsapp_url' => null,
+        'sms_provider' => 'twilio',
+        'sms_provider_label' => 'Twilio (WhatsApp / SMS)',
     ];
 }
 
@@ -133,15 +130,12 @@ $smsCodeExpiresIn = (int) ($state['sms_code_expires_in'] ?? 0);
 $smsCodeActive = (bool) ($state['sms_code_active'] ?? false);
 $smsResendWait = (int) ($state['sms_resend_wait'] ?? 0);
 $smsReady = (bool) ($state['sms_ready'] ?? false);
-$smsProvider = (string) ($state['sms_provider'] ?? 'whatsapp_direct');
-$smsProviderLabel = (string) ($state['sms_provider_label'] ?? 'WhatsApp directo');
-$smsWhatsappUrl = $state['sms_whatsapp_url'] ?? null;
-$isWhatsappChannel = SmsService::isWhatsappProvider($smsProvider);
+$isWhatsappChannel = SmsService::isWhatsappProvider();
 
 $activeOtpCountdown = ($step === 2 && $activeMethod === 'codigo' && $codeActive)
     || ($step === 2 && $activeMethod === 'telefono' && $smsCodeActive);
 $resendDefaultText = $activeMethod === 'telefono'
-    ? ($isWhatsappChannel ? 'Generar nuevo código para WhatsApp' : 'Reenviar código al teléfono')
+    ? ($isWhatsappChannel ? 'Reenviar código por WhatsApp' : 'Reenviar código por SMS')
     : 'Reenviar código al correo';
 
 if ($error !== '') {
@@ -364,9 +358,7 @@ require __DIR__ . '/includes/auth_header.php';
                         <?php if ($smsCodeActive): ?>
                             Vigente durante <strong id="otpExpireClock" data-seconds="<?= $smsCodeExpiresIn ?>"><?= sprintf('%02d:%02d', intdiv($smsCodeExpiresIn, 60), $smsCodeExpiresIn % 60) ?></strong>
                         <?php else: ?>
-                            <?= $smsProvider === 'whatsapp_direct'
-                                ? 'Generaremos un código de 6 dígitos válido por ' . (int) ceil(RECOVERY_CODE_TTL / 60) . ' minutos y abriremos WhatsApp directo hacia tu número.'
-                                : 'Enviaremos un código de 6 dígitos válido por ' . (int) ceil(RECOVERY_CODE_TTL / 60) . ' minutos a tu ' . ($isWhatsappChannel ? 'WhatsApp.' : 'teléfono.') ?>
+                            Enviaremos un código de 6 dígitos válido por <?= (int) ceil(RECOVERY_CODE_TTL / 60) ?> minutos a tu <?= $isWhatsappChannel ? 'WhatsApp' : 'teléfono' ?> vía Twilio.
                         <?php endif; ?>
                     </small>
                 </div>
@@ -376,35 +368,23 @@ require __DIR__ . '/includes/auth_header.php';
                 <div class="app-alert alert-warning mb-3" role="alert">
                     <div class="app-alert-content">
                         <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-                        <span>El proveedor telefónico configurado aún no tiene credenciales completas en <strong>Configuración → Sesión y sistema</strong>.</span>
+                        <span>Twilio aún no está configurado en <strong>Configuración → Sesión y sistema</strong>.</span>
                     </div>
                 </div>
             <?php endif; ?>
 
             <?php if (!$smsCodeActive): ?>
-                <form method="post" action="recuperar.php" class="auth-form">
+                <form method="post" action="recuperar.php" class="auth-form js-submit-once">
                     <?= csrf_field() ?>
                     <input type="hidden" name="accion" value="enviar_codigo_telefono">
 
-                    <button class="btn <?= $isWhatsappChannel ? 'btn-whatsapp' : 'btn-primary' ?> w-100" type="submit"<?= !$smsReady ? ' disabled' : '' ?>>
+                    <button class="btn <?= $isWhatsappChannel ? 'btn-whatsapp' : 'btn-primary' ?> w-100" type="submit" data-loading-text="Enviando…"<?= !$smsReady ? ' disabled' : '' ?>>
                         <i class="bi <?= $isWhatsappChannel ? 'bi-whatsapp' : 'bi-chat-square-text-fill' ?> me-1" aria-hidden="true"></i>
-                        <?= $isWhatsappChannel ? 'Enviar código por WhatsApp' : 'Enviar código al teléfono' ?>
+                        <?= $isWhatsappChannel ? 'Enviar código por WhatsApp' : 'Enviar código por SMS' ?>
                     </button>
                 </form>
             <?php else: ?>
-                <?php if (is_string($smsWhatsappUrl) && $smsWhatsappUrl !== ''): ?>
-                    <div class="whatsapp-dispatch-box mb-3">
-                        <a class="btn btn-whatsapp w-100" href="<?= e($smsWhatsappUrl) ?>" target="_blank" rel="noopener noreferrer">
-                            <i class="bi bi-whatsapp me-1" aria-hidden="true"></i>
-                            Abrir WhatsApp y recibir el código (<?= e($maskedPhone) ?>)
-                        </a>
-                        <div class="form-text text-center mt-2 mb-0">
-                            Se abrirá WhatsApp hacia tu número registrado con el código listo. Envíalo a tu chat e ingrésalo abajo.
-                        </div>
-                    </div>
-                <?php endif; ?>
-
-                <form method="post" action="recuperar.php" class="auth-form mb-3">
+                <form method="post" action="recuperar.php" class="auth-form mb-3 js-submit-once">
                     <?= csrf_field() ?>
                     <input type="hidden" name="accion" value="verificar_codigo_telefono">
 
@@ -420,7 +400,7 @@ require __DIR__ . '/includes/auth_header.php';
                         </div>
                     </div>
 
-                    <button class="btn btn-primary w-100" type="submit">
+                    <button class="btn btn-primary w-100" type="submit" data-loading-text="Verificando…">
                         <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
                         Verificar código
                     </button>

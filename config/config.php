@@ -27,7 +27,7 @@ if (!function_exists('app_env')) {
 define('APP_NAME', 'UBV Lab');
 define('APP_SUBTITLE', 'Laboratorio de Programación');
 define('APP_INSTITUTION', 'UBV Sede Zulia · PFG Informática');
-define('APP_ASSET_VERSION', '5.5.0');
+define('APP_ASSET_VERSION', '5.5.1');
 define('APP_ROOT', dirname(__DIR__));
 define('APP_PUBLIC_URL', rtrim(app_env(['APP_PUBLIC_URL', 'APP_URL'], ''), '/'));
 define(
@@ -151,28 +151,15 @@ define('FUENTES_SISTEMA', [
 ]);
 
 /**
- * Configuración base de envío de códigos al número telefónico (WhatsApp / SMS).
- * Predeterminado: 'whatsapp_direct' (funciona de inmediato sin configurar nada).
- * También soporta envío automático por WhatsApp vía CallMeBot (1 clave gratuita),
- * además de Vonage, Infobip, Twilio y Webhook HTTP.
+ * Configuración base de envío telefónico por Twilio (WhatsApp Sandbox o SMS · Nube).
+ * En Vercel se toma de Environment Variables (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM).
+ * También puede configurarse desde el panel web (Administrador -> Configuración -> Sesión y sistema).
  */
 define('SMS_CONFIG', [
-    'provider' => strtolower(app_env(['SMS_PROVIDER'], 'whatsapp_direct')),
-    'greenapi_url' => app_env(['GREENAPI_URL'], 'https://api.green-api.com'),
-    'greenapi_instance_id' => app_env(['GREENAPI_INSTANCE_ID'], ''),
-    'greenapi_token' => app_env(['GREENAPI_TOKEN'], ''),
-    'callmebot_apikey' => app_env(['CALLMEBOT_APIKEY'], ''),
-    'vonage_api_key' => app_env(['VONAGE_API_KEY'], ''),
-    'vonage_api_secret' => app_env(['VONAGE_API_SECRET'], ''),
-    'vonage_from' => app_env(['VONAGE_FROM'], 'UBVLab'),
-    'infobip_base_url' => app_env(['INFOBIP_BASE_URL'], ''),
-    'infobip_api_key' => app_env(['INFOBIP_API_KEY'], ''),
-    'infobip_from' => app_env(['INFOBIP_FROM'], 'InfoSMS'),
+    'provider' => 'twilio',
     'twilio_sid' => app_env(['TWILIO_ACCOUNT_SID'], ''),
     'twilio_token' => app_env(['TWILIO_AUTH_TOKEN'], ''),
     'twilio_from' => app_env(['TWILIO_FROM'], ''),
-    'webhook_url' => app_env(['SMS_WEBHOOK_URL'], ''),
-    'webhook_token' => app_env(['SMS_WEBHOOK_TOKEN'], ''),
     'country_code' => app_env(['SMS_COUNTRY_CODE'], '+58'),
     'timeout' => 15,
 ]);

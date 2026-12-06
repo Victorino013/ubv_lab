@@ -357,35 +357,4 @@
             });
         });
     }
-
-    /* ------------------------------------------------------------
-       2. Selector dinámico de campos para Canal WhatsApp / SMS
-       ------------------------------------------------------------ */
-    const smsProviderSelect = document.getElementById('sms_provider');
-    const smsGreenapiFields = document.getElementById('smsGreenapiFields');
-    const smsWhatsappDirectInfo = document.getElementById('smsWhatsappDirectInfo');
-    const smsCallmebotFields = document.getElementById('smsCallmebotFields');
-    const smsVonageFields = document.getElementById('smsVonageFields');
-    const smsInfobipFields = document.getElementById('smsInfobipFields');
-    const smsTwilioFields = document.getElementById('smsTwilioFields');
-    const smsWebhookFields = document.getElementById('smsWebhookFields');
-
-    const syncSmsFields = () => {
-        if (!smsProviderSelect) {
-            return;
-        }
-        const val = smsProviderSelect.value;
-        smsGreenapiFields?.classList.toggle('d-none', val !== 'greenapi');
-        smsWhatsappDirectInfo?.classList.toggle('d-none', val !== 'whatsapp_direct');
-        smsCallmebotFields?.classList.toggle('d-none', val !== 'callmebot');
-        smsVonageFields?.classList.toggle('d-none', val !== 'vonage');
-        smsInfobipFields?.classList.toggle('d-none', val !== 'infobip');
-        smsTwilioFields?.classList.toggle('d-none', val !== 'twilio');
-        smsWebhookFields?.classList.toggle('d-none', val !== 'webhook');
-    };
-
-    if (smsProviderSelect) {
-        smsProviderSelect.addEventListener('change', syncSmsFields);
-        syncSmsFields();
-    }
 })();

@@ -88,10 +88,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
             case 'guardar_sms':
                 if (!RolePolicy::can('sistema.infraestructura')) {
-                    throw new InvalidArgumentException('Solo un administrador puede configurar la pasarela SMS.');
+                    throw new InvalidArgumentException('Solo un administrador puede configurar Twilio.');
                 }
                 SmsService::saveConfig($_POST);
-                flash('success', 'Pasarela SMS guardada correctamente (' . SmsService::providerLabel() . ').');
+                flash('success', 'Configuración de Twilio guardada correctamente (' . SmsService::providerLabel() . ').');
                 redirect('configuracion.php?tab=sistema');
 
             case 'probar_sms':
@@ -100,20 +100,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 }
                 $destPhone = trim((string) ($_POST['telefono_prueba'] ?? ($userDb['telefono'] ?? '')));
                 $delivery = SmsService::sendTestSms($destPhone, nombre_completo($user), $userId);
-                if (!empty($delivery['whatsapp_url'])) {
-                    $_SESSION['last_whatsapp_test_url'] = $delivery['whatsapp_url'];
-                    flash('success', 'Mensaje de prueba listo para tu WhatsApp (' . $delivery['masked_phone'] . '). Pulsa "Abrir prueba en WhatsApp" abajo.');
-                } else {
-                    unset($_SESSION['last_whatsapp_test_url']);
-                    flash('success', 'Mensaje real de prueba enviado a ' . $delivery['masked_phone'] . ' (' . $delivery['e164'] . ') vía ' . $delivery['provider_label'] . '.');
-                }
+                flash('success', 'Mensaje real de prueba enviado a ' . $delivery['masked_phone'] . ' (' . $delivery['e164'] . ') vía ' . $delivery['provider_label'] . '.');
                 redirect('configuracion.php?tab=sistema');
 
             case 'guardar_perfil':
                 $userService->actualizarPerfil($userId, $_POST);
-                if (array_key_exists('callmebot_user_key', $_POST)) {
-                    SmsService::saveUserCallMeBotKey($userId, (string) $_POST['callmebot_user_key']);
-                }
                 AuthService::refreshSession($userId);
 
                 flash('success', 'Datos personales actualizados en MySQL y PostgreSQL.');
@@ -241,9 +232,7 @@ $smsConfig = $canSeeInfra ? SmsService::getConfig() : null;
 $smsReady = $canSeeInfra ? SmsService::isConfigured() : false;
 $smsEnvManaged = $canSeeInfra ? SmsService::isEnvManaged() : false;
 $smsProviderLabel = SmsService::providerLabel();
-$userCallMeBotKey = SmsService::userCallMeBotKey($userId);
-$lastWhatsappTestUrl = isset($_SESSION['last_whatsapp_test_url']) ? (string) $_SESSION['last_whatsapp_test_url'] : '';
-unset($_SESSION['last_whatsapp_test_url']);
+$smsIsWhatsApp = SmsService::isWhatsappProvider();
 $qrCustomUrl = AppSettings::customQrUrl();
 $qrUrl = AppSettings::systemUrl();
 $qrMainSvg = QrCodeService::renderSvg($qrUrl, 250);
@@ -640,19 +629,6 @@ require __DIR__ . '/includes/header.php';
                                    value="<?= e($userDb['telefono'] ?? '') ?>" required pattern="^(0412|0414|0424|0416|0426)[0-9]{7}$" placeholder="04141234567">
                         </div>
                         <div class="form-text">Formatos válidos: 0412, 0414, 0424, 0416 o 0426.</div>
-                    </div>
-
-                    <div class="col-span-2">
-                        <label class="form-label" for="pf_callmebot">Clave CallMeBot WhatsApp (opcional · para envío 100% automático)</label>
-                        <div class="input-with-icon">
-                            <i class="bi bi-key" aria-hidden="true"></i>
-                            <input class="form-control" type="text" id="pf_callmebot" name="callmebot_user_key"
-                                   value="<?= e($userCallMeBotKey) ?>" maxlength="32"
-                                   placeholder="Opcional: clave de 7 dígitos de callmebot.com (dejar vacío para WhatsApp directo)">
-                        </div>
-                        <div class="form-text">
-                            No es obligatoria: sin clave el sistema usa <strong>WhatsApp directo</strong> sin configurar nada. Si quieres que el código llegue automáticamente a tu WhatsApp, obtén tu clave gratis en <a href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener noreferrer">callmebot.com</a>.
-                        </div>
                     </div>
                 </div>
 
@@ -1081,186 +1057,37 @@ require __DIR__ . '/includes/header.php';
             <div class="col-12">
                 <section class="settings-card">
                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-                        <h2 class="settings-title mb-0"><i class="bi bi-whatsapp text-success" aria-hidden="true"></i> Envío de códigos por WhatsApp / Teléfono</h2>
+                        <h2 class="settings-title mb-0"><i class="bi bi-whatsapp text-success" aria-hidden="true"></i> Twilio (WhatsApp Sandbox o SMS · Nube)</h2>
                         <span class="status-badge <?= $smsReady ? 'status-active' : 'status-maintenance' ?>">
                             <i class="bi <?= $smsReady ? 'bi-check2-circle' : 'bi-exclamation-triangle' ?>" aria-hidden="true"></i>
                             <?= $smsReady ? e($smsProviderLabel . ' activo') : 'Sin configurar' ?>
                         </span>
                     </div>
                     <p class="settings-description">
-                        Por defecto funciona con <strong>WhatsApp directo</strong> sin configurar absolutamente nada. Si deseas que el servidor empuje el mensaje automáticamente a WhatsApp sin abrir enlace, puedes activar <strong>CallMeBot</strong> (gratis, solo 1 clave) o una pasarela SMS en la nube.
+                        Envía códigos de recuperación de 6 dígitos en la nube mediante <strong>Twilio</strong>. Usa <code>whatsapp:+14155238886</code> en el remitente para <strong>WhatsApp Sandbox</strong> o tu número <code>+1…</code> para <strong>SMS</strong>.
                     </p>
 
                     <?php if ($smsEnvManaged): ?>
                         <div class="app-alert alert-info mb-3" role="status">
                             <div class="app-alert-content">
                                 <i class="bi bi-cloud-check-fill" aria-hidden="true"></i>
-                                <span>Las credenciales provienen de <code>Environment Variables</code> en Vercel (<code>CALLMEBOT_APIKEY</code>, <code>VONAGE_*</code>, <code>INFOBIP_*</code>, <code>TWILIO_*</code> o <code>SMS_WEBHOOK_URL</code>).</span>
+                                <span>Las credenciales provienen de <code>Environment Variables</code> en Vercel (<code>TWILIO_ACCOUNT_SID</code>, <code>TWILIO_AUTH_TOKEN</code>, <code>TWILIO_FROM</code>).</span>
                             </div>
                         </div>
                     <?php endif; ?>
 
-                    <form method="post" action="configuracion.php" class="mb-4">
+                    <form method="post" action="configuracion.php" class="mb-4 js-submit-once">
                         <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="guardar_sms">
 
                         <div class="row g-3 mb-3">
-                            <div class="col-md-7">
-                                <label class="form-label" for="sms_provider">Canal telefónico <span class="required-mark">*</span></label>
-                                <select class="form-select" id="sms_provider" name="sms_provider" required>
-                                    <option value="greenapi"<?= ($smsConfig['provider'] ?? 'whatsapp_direct') === 'greenapi' ? ' selected' : '' ?>>WhatsApp automático a cada usuario (GREEN-API · Gratis, sin instalar apps · Recomendado)</option>
-                                    <option value="whatsapp_direct"<?= ($smsConfig['provider'] ?? 'whatsapp_direct') === 'whatsapp_direct' ? ' selected' : '' ?>>WhatsApp directo — Cero configuración · Abre enlace wa.me</option>
-                                    <option value="callmebot"<?= ($smsConfig['provider'] ?? '') === 'callmebot' ? ' selected' : '' ?>>WhatsApp personal (CallMeBot) — Solo 1 clave gratuita</option>
-                                    <option value="vonage"<?= ($smsConfig['provider'] ?? '') === 'vonage' ? ' selected' : '' ?>>Vonage SMS (Nube)</option>
-                                    <option value="infobip"<?= ($smsConfig['provider'] ?? '') === 'infobip' ? ' selected' : '' ?>>Infobip SMS (Nube)</option>
-                                    <option value="twilio"<?= ($smsConfig['provider'] ?? '') === 'twilio' ? ' selected' : '' ?>>Twilio (WhatsApp Sandbox o SMS · Nube)</option>
-                                    <option value="webhook"<?= ($smsConfig['provider'] ?? '') === 'webhook' ? ' selected' : '' ?>>Pasarela HTTP Webhook JSON</option>
-                                </select>
-                            </div>
-                            <div class="col-md-5">
-                                <label class="form-label" for="sms_country_code">Código telefónico de país <span class="required-mark">*</span></label>
-                                <input class="form-control" type="text" id="sms_country_code" name="sms_country_code" required
-                                       pattern="^\+[0-9]{1,4}$" value="<?= e($smsConfig['country_code'] ?? '+58') ?>" placeholder="+58">
-                                <div class="form-text">Venezuela: <code>+58</code> (convierte 0414… en +58414…).</div>
-                            </div>
-                        </div>
-
-                        <div id="smsGreenapiFields" class="row g-3 mb-3<?= ($smsConfig['provider'] ?? 'whatsapp_direct') !== 'greenapi' ? ' d-none' : '' ?>">
-                            <div class="col-12">
-                                <div class="p-3 bg-surface-soft border rounded small text-secondary">
-                                    <strong>Envío automático real a cualquier usuario (sin instalar apps en el celular · solo escaneas QR como WhatsApp Web):</strong>
-                                    1) Crea tu cuenta gratis en <a href="https://green-api.com/" target="_blank" rel="noopener noreferrer">green-api.com</a> (Plan <strong>Developer $0</strong>, sin tarjeta) ·
-                                    2) Crea una instancia y vincúlala con tu WhatsApp normal (<em>Dispositivos vinculados → Escanear QR</em>) ·
-                                    3) Copia <strong>apiUrl</strong>, <strong>idInstance</strong> y <strong>apiTokenInstance</strong> abajo. A partir de ahí, cualquier usuario solo registra su teléfono y recibe el código automáticamente en su WhatsApp.
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label" for="greenapi_url">GREEN-API URL <span class="required-mark">*</span></label>
-                                <input class="form-control" type="text" id="greenapi_url" name="greenapi_url"
-                                       value="<?= e($smsConfig['greenapi_url'] ?? 'https://api.green-api.com') ?>" placeholder="https://7105.api.greenapi.com">
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label" for="greenapi_instance_id">idInstance <?= empty($smsConfig['greenapi_instance_id']) ? '<span class="required-mark">*</span>' : '' ?></label>
-                                <input class="form-control" type="text" id="greenapi_instance_id" name="greenapi_instance_id"
-                                       value="<?= e($smsConfig['greenapi_instance_id'] ?? '') ?>" placeholder="Ej. 7105123456">
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label" for="greenapi_token">apiTokenInstance <?= empty($smsConfig['greenapi_token']) ? '<span class="required-mark">*</span>' : '' ?></label>
-                                <div class="password-wrap">
-                                    <input class="form-control" type="password" id="greenapi_token" name="greenapi_token"
-                                           placeholder="<?= !empty($smsConfig['greenapi_token']) ? 'Guardado (dejar vacío para mantener)' : 'Token de instancia' ?>"
-                                           autocomplete="new-password">
-                                    <button class="password-toggle" type="button" data-toggle-password="greenapi_token" aria-label="Mostrar apiTokenInstance">
-                                        <i class="bi bi-eye" aria-hidden="true"></i>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div id="smsWhatsappDirectInfo" class="p-3 bg-surface-soft border rounded small text-secondary mb-3<?= ($smsConfig['provider'] ?? 'whatsapp_direct') !== 'whatsapp_direct' ? ' d-none' : '' ?>">
-                            <strong>Listo sin configurar nada:</strong> en <strong>Recuperar clave → WhatsApp</strong> el sistema genera un código de 6 dígitos cifrado con vencimiento de 10 minutos y abre WhatsApp directamente hacia el teléfono registrado (<code>wa.me/+58…</code>). Si algún usuario agrega su clave personal de CallMeBot en <strong>Perfil personal</strong>, ese usuario recibirá el WhatsApp de forma 100% automática.
-                        </div>
-
-                        <div id="smsCallmebotFields" class="row g-3 mb-3<?= ($smsConfig['provider'] ?? 'whatsapp_direct') !== 'callmebot' ? ' d-none' : '' ?>">
-                            <div class="col-12">
-                                <div class="p-3 bg-surface-soft border rounded small text-secondary">
-                                    <strong>Activación en 20 segundos (sin crear cuentas ni instalar apps):</strong>
-                                    1) Abre <a href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener noreferrer">callmebot.com</a> y envía por WhatsApp el mensaje <code>I allow callmebot to send me messages</code> al bot indicado ·
-                                    2) CallMeBot te responderá en WhatsApp con tu <strong>API Key</strong> ·
-                                    3) Pégala abajo y guarda.
-                                </div>
-                            </div>
-                            <div class="col-md-7">
-                                <label class="form-label" for="callmebot_apikey">CallMeBot API Key <?= empty($smsConfig['callmebot_apikey']) ? '<span class="required-mark">*</span>' : '' ?></label>
-                                <div class="password-wrap">
-                                    <input class="form-control" type="password" id="callmebot_apikey" name="callmebot_apikey"
-                                           placeholder="<?= !empty($smsConfig['callmebot_apikey']) ? 'Guardada (dejar vacío para mantener)' : 'Ej. 1234567' ?>"
-                                           autocomplete="new-password">
-                                    <button class="password-toggle" type="button" data-toggle-password="callmebot_apikey" aria-label="Mostrar API Key de CallMeBot">
-                                        <i class="bi bi-eye" aria-hidden="true"></i>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div id="smsVonageFields" class="row g-3 mb-3<?= ($smsConfig['provider'] ?? 'whatsapp_direct') !== 'vonage' ? ' d-none' : '' ?>">
-                            <div class="col-12">
-                                <div class="p-3 bg-surface-soft border rounded small text-secondary">
-                                    <strong>Cómo activar Vonage SMS en 2 minutos (sin instalar nada en tu teléfono):</strong>
-                                    1) Crea tu cuenta gratis en <code>dashboard.nexmo.com</code> (sin tarjeta) y verifica tu número <code>+58…</code> ·
-                                    2) En la pantalla principal copia tu <strong>API Key</strong> y tu <strong>API Secret</strong> ·
-                                    3) Pégalos abajo y pulsa <strong>Guardar configuración SMS</strong>.
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label" for="vonage_api_key">Vonage API Key <?= empty($smsConfig['vonage_api_key']) ? '<span class="required-mark">*</span>' : '' ?></label>
-                                <input class="form-control" type="text" id="vonage_api_key" name="vonage_api_key"
-                                       value="<?= e($smsConfig['vonage_api_key'] ?? '') ?>" placeholder="Ej. a1b2c3d4">
-                            </div>
-                            <div class="col-md-5">
-                                <label class="form-label" for="vonage_api_secret">Vonage API Secret <?= empty($smsConfig['vonage_api_secret']) ? '<span class="required-mark">*</span>' : '' ?></label>
-                                <div class="password-wrap">
-                                    <input class="form-control" type="password" id="vonage_api_secret" name="vonage_api_secret"
-                                           placeholder="<?= !empty($smsConfig['vonage_api_secret']) ? 'Guardado (dejar vacío para mantener)' : 'API Secret de Vonage' ?>"
-                                           autocomplete="new-password">
-                                    <button class="password-toggle" type="button" data-toggle-password="vonage_api_secret" aria-label="Mostrar API Secret de Vonage">
-                                        <i class="bi bi-eye" aria-hidden="true"></i>
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label" for="vonage_from">Remitente (Sender ID)</label>
-                                <input class="form-control" type="text" id="vonage_from" name="vonage_from" maxlength="15"
-                                       value="<?= e($smsConfig['vonage_from'] ?? 'UBVLab') ?>" placeholder="UBVLab">
-                            </div>
-                        </div>
-
-                        <div id="smsInfobipFields" class="row g-3 mb-3<?= ($smsConfig['provider'] ?? 'whatsapp_direct') !== 'infobip' ? ' d-none' : '' ?>">
-                            <div class="col-12">
-                                <div class="p-3 bg-surface-soft border rounded small text-secondary">
-                                    <strong>Cómo activar Infobip SMS gratis (sin instalar nada en tu teléfono):</strong>
-                                    1) Regístrate gratis en <code>portal.infobip.com</code> (incluye 15 SMS gratis sin tarjeta) y verifica tu número <code>+58…</code> ·
-                                    2) En el inicio copia tu <strong>API Base URL</strong> (ej. <code>xxxxx.api.infobip.com</code>) y tu <strong>API Key</strong> ·
-                                    3) Pégalos abajo y guarda.
-                                </div>
-                            </div>
-                            <div class="col-md-5">
-                                <label class="form-label" for="infobip_base_url">Infobip Base URL <?= empty($smsConfig['infobip_base_url']) ? '<span class="required-mark">*</span>' : '' ?></label>
-                                <input class="form-control" type="text" id="infobip_base_url" name="infobip_base_url"
-                                       value="<?= e($smsConfig['infobip_base_url'] ?? '') ?>" placeholder="https://xxxxx.api.infobip.com">
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label" for="infobip_api_key">Infobip API Key <?= empty($smsConfig['infobip_api_key']) ? '<span class="required-mark">*</span>' : '' ?></label>
-                                <div class="password-wrap">
-                                    <input class="form-control" type="password" id="infobip_api_key" name="infobip_api_key"
-                                           placeholder="<?= !empty($smsConfig['infobip_api_key']) ? 'Guardada (dejar vacío para mantener)' : 'API Key de Infobip' ?>"
-                                           autocomplete="new-password">
-                                    <button class="password-toggle" type="button" data-toggle-password="infobip_api_key" aria-label="Mostrar API Key de Infobip">
-                                        <i class="bi bi-eye" aria-hidden="true"></i>
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label" for="infobip_from">Remitente</label>
-                                <input class="form-control" type="text" id="infobip_from" name="infobip_from" maxlength="15"
-                                       value="<?= e($smsConfig['infobip_from'] ?? 'InfoSMS') ?>" placeholder="InfoSMS">
-                            </div>
-                        </div>
-
-                        <div id="smsTwilioFields" class="row g-3 mb-3<?= ($smsConfig['provider'] ?? 'whatsapp_direct') !== 'twilio' ? ' d-none' : '' ?>">
-                            <div class="col-12">
-                                <div class="p-3 bg-surface-soft border rounded small text-secondary">
-                                    <strong>Twilio WhatsApp o SMS:</strong>
-                                    para enviar por <strong>WhatsApp Sandbox</strong> de Twilio coloca en remitente <code>whatsapp:+14155238886</code> (recomendado en Venezuela); para <strong>SMS</strong> coloca tu número Twilio <code>+1…</code>.
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label" for="twilio_sid">Twilio Account SID</label>
-                                <input class="form-control" type="text" id="twilio_sid" name="twilio_sid"
+                            <div class="col-md-6">
+                                <label class="form-label" for="twilio_sid">Twilio Account SID <span class="required-mark">*</span></label>
+                                <input class="form-control" type="text" id="twilio_sid" name="twilio_sid" required
                                        value="<?= e($smsConfig['twilio_sid'] ?? '') ?>" placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx">
                             </div>
-                            <div class="col-md-4">
-                                <label class="form-label" for="twilio_token">Twilio Auth Token</label>
+                            <div class="col-md-6">
+                                <label class="form-label" for="twilio_token">Twilio Auth Token <?= empty($smsConfig['twilio_token']) ? '<span class="required-mark">*</span>' : '' ?></label>
                                 <div class="password-wrap">
                                     <input class="form-control" type="password" id="twilio_token" name="twilio_token"
                                            placeholder="<?= !empty($smsConfig['twilio_token']) ? 'Guardado (dejar vacío para mantener)' : 'Auth Token de Twilio' ?>"
@@ -1270,62 +1097,42 @@ require __DIR__ . '/includes/header.php';
                                     </button>
                                 </div>
                             </div>
-                            <div class="col-md-4">
-                                <label class="form-label" for="twilio_from">Remitente Twilio (WhatsApp o SMS)</label>
-                                <input class="form-control" type="text" id="twilio_from" name="twilio_from"
-                                       value="<?= e($smsConfig['twilio_from'] ?? '') ?>" placeholder="whatsapp:+14155238886">
-                            </div>
-                        </div>
-
-                        <div id="smsWebhookFields" class="row g-3 mb-3<?= ($smsConfig['provider'] ?? 'whatsapp_direct') !== 'webhook' ? ' d-none' : '' ?>">
                             <div class="col-md-7">
-                                <label class="form-label" for="sms_webhook_url">URL del endpoint Webhook (POST JSON)</label>
-                                <input class="form-control" type="url" id="sms_webhook_url" name="sms_webhook_url"
-                                       value="<?= e($smsConfig['webhook_url'] ?? '') ?>" placeholder="https://tu-pasarela-sms.com/api/send">
+                                <label class="form-label" for="twilio_from">Remitente Twilio (WhatsApp Sandbox o SMS) <span class="required-mark">*</span></label>
+                                <input class="form-control" type="text" id="twilio_from" name="twilio_from" required
+                                       value="<?= e($smsConfig['twilio_from'] ?? '') ?>" placeholder="whatsapp:+14155238886">
+                                <div class="form-text">WhatsApp Sandbox: <code>whatsapp:+14155238886</code> · SMS: tu número Twilio <code>+1…</code>.</div>
                             </div>
                             <div class="col-md-5">
-                                <label class="form-label" for="sms_webhook_token">Token Bearer (opcional)</label>
-                                <div class="password-wrap">
-                                    <input class="form-control" type="password" id="sms_webhook_token" name="sms_webhook_token"
-                                           placeholder="<?= !empty($smsConfig['webhook_token']) ? 'Guardado (dejar vacío para mantener)' : 'Bearer token opcional' ?>"
-                                           autocomplete="new-password">
-                                    <button class="password-toggle" type="button" data-toggle-password="sms_webhook_token" aria-label="Mostrar token Webhook">
-                                        <i class="bi bi-eye" aria-hidden="true"></i>
-                                    </button>
-                                </div>
+                                <label class="form-label" for="sms_country_code">Código telefónico de país <span class="required-mark">*</span></label>
+                                <input class="form-control" type="text" id="sms_country_code" name="sms_country_code" required
+                                       pattern="^\+[0-9]{1,4}$" value="<?= e($smsConfig['country_code'] ?? '+58') ?>" placeholder="+58">
+                                <div class="form-text">Venezuela: <code>+58</code> (convierte 0414… en +58414…).</div>
                             </div>
                         </div>
 
-                        <button class="btn btn-primary" type="submit"<?= $smsEnvManaged ? ' disabled' : '' ?>>
-                            <i class="bi bi-save me-1" aria-hidden="true"></i> Guardar configuración SMS
+                        <button class="btn btn-primary" type="submit" data-loading-text="Guardando…"<?= $smsEnvManaged ? ' disabled' : '' ?>>
+                            <i class="bi bi-save me-1" aria-hidden="true"></i> Guardar configuración Twilio
                         </button>
                     </form>
 
                     <div class="settings-divider"></div>
 
-                    <form method="post" action="configuracion.php" class="row g-2 align-items-end">
+                    <form method="post" action="configuracion.php" class="row g-2 align-items-end js-submit-once">
                         <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="probar_sms">
                         <div class="col-md-8">
-                            <label class="form-label" for="telefono_prueba">Probar envío a tu WhatsApp / teléfono</label>
+                            <label class="form-label" for="telefono_prueba">Probar envío a tu <?= $smsIsWhatsApp ? 'WhatsApp' : 'teléfono' ?></label>
                             <input class="form-control" type="tel" id="telefono_prueba" name="telefono_prueba" required
                                    pattern="^(0412|0414|0424|0416|0426)[0-9]{7}$"
                                    value="<?= e($userDb['telefono'] ?? '') ?>" placeholder="04141234567">
                         </div>
                         <div class="col-md-4">
-                            <button class="btn btn-whatsapp w-100" type="submit"<?= !$smsReady ? ' disabled' : '' ?>>
-                                <i class="bi bi-whatsapp me-1" aria-hidden="true"></i> Probar WhatsApp
+                            <button class="btn <?= $smsIsWhatsApp ? 'btn-whatsapp' : 'btn-primary' ?> w-100" type="submit" data-loading-text="Enviando…"<?= !$smsReady ? ' disabled' : '' ?>>
+                                <i class="bi <?= $smsIsWhatsApp ? 'bi-whatsapp' : 'bi-send-check' ?> me-1" aria-hidden="true"></i> <?= $smsIsWhatsApp ? 'Probar WhatsApp' : 'Probar Twilio' ?>
                             </button>
                         </div>
                     </form>
-
-                    <?php if ($lastWhatsappTestUrl !== ''): ?>
-                        <div class="whatsapp-dispatch-box mt-3">
-                            <a class="btn btn-whatsapp w-100" href="<?= e($lastWhatsappTestUrl) ?>" target="_blank" rel="noopener noreferrer">
-                                <i class="bi bi-whatsapp me-1" aria-hidden="true"></i> Abrir prueba en WhatsApp ahora
-                            </a>
-                        </div>
-                    <?php endif; ?>
                 </section>
             </div>
             <?php endif; ?>

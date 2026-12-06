@@ -237,7 +237,6 @@ final class AuthService
             'sms_codigo_hash' => null,
             'sms_codigo_expira' => 0,
             'sms_codigo_enviado_en' => 0,
-            'sms_whatsapp_url' => null,
         ];
 
         $_SESSION['recuperacion'] = $flow;
@@ -357,7 +356,6 @@ final class AuthService
         $_SESSION['recuperacion']['sms_codigo_hash'] = password_hash($code, PASSWORD_BCRYPT);
         $_SESSION['recuperacion']['sms_codigo_expira'] = $now + RECOVERY_CODE_TTL;
         $_SESSION['recuperacion']['sms_codigo_enviado_en'] = $now;
-        $_SESSION['recuperacion']['sms_whatsapp_url'] = $delivery['whatsapp_url'] ?? null;
 
         return $delivery;
     }
@@ -399,7 +397,6 @@ final class AuthService
             $_SESSION['recuperacion']['verificado'] = true;
             $_SESSION['recuperacion']['codigo_hash'] = null;
             $_SESSION['recuperacion']['sms_codigo_hash'] = null;
-            $_SESSION['recuperacion']['sms_whatsapp_url'] = null;
             return;
         }
 
@@ -431,20 +428,18 @@ final class AuthService
         if (time() > $expiresAt) {
             $_SESSION['recuperacion']['sms_codigo_hash'] = null;
             $_SESSION['recuperacion']['sms_codigo_expira'] = 0;
-            $_SESSION['recuperacion']['sms_whatsapp_url'] = null;
             throw new InvalidArgumentException('El código telefónico ha expirado. Solicite uno nuevo.');
         }
 
         $submittedCode = trim($submittedCode);
         if (!codigo_verificacion_valido($submittedCode)) {
-            throw new InvalidArgumentException('Ingrese un código SMS válido de exactamente 6 dígitos numéricos.');
+            throw new InvalidArgumentException('Ingrese un código válido de exactamente 6 dígitos numéricos.');
         }
 
         if (password_verify($submittedCode, $codeHash)) {
             $_SESSION['recuperacion']['verificado'] = true;
             $_SESSION['recuperacion']['codigo_hash'] = null;
             $_SESSION['recuperacion']['sms_codigo_hash'] = null;
-            $_SESSION['recuperacion']['sms_whatsapp_url'] = null;
             return;
         }
 
@@ -488,7 +483,6 @@ final class AuthService
             $_SESSION['recuperacion']['verificado'] = true;
             $_SESSION['recuperacion']['codigo_hash'] = null;
             $_SESSION['recuperacion']['sms_codigo_hash'] = null;
-            $_SESSION['recuperacion']['sms_whatsapp_url'] = null;
             return;
         }
 
@@ -588,9 +582,6 @@ final class AuthService
         $accountUserId = $account !== null ? (int) $account['id_usuario'] : null;
         $smsReady = SmsService::isConfigured($accountUserId);
         $smsProvider = SmsService::effectiveProvider($accountUserId);
-        $smsWhatsappUrl = ($smsCodeActive && !empty($flow['sms_whatsapp_url']))
-            ? (string) $flow['sms_whatsapp_url']
-            : null;
 
         return [
             'flow' => $flow,
@@ -613,7 +604,6 @@ final class AuthService
             'sms_ready' => $smsReady,
             'sms_provider' => $smsProvider,
             'sms_provider_label' => SmsService::providerLabel($smsProvider),
-            'sms_whatsapp_url' => $smsWhatsappUrl,
         ];
     }
 
