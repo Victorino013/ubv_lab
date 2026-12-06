@@ -27,6 +27,7 @@ $allowedRoutes = [
     'api/heartbeat.php' => 'api/heartbeat.php',
     'api/preferencias.php' => 'api/preferencias.php',
     'api/reservas.php' => 'api/reservas.php',
+    'api/qr.php' => 'api/qr.php',
 ];
 
 if (!isset($allowedRoutes[$cleanPath])) {

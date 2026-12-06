@@ -37,6 +37,9 @@ if ($error !== '') {
     flash('danger', $error);
 }
 
+$qrLoginUrl = AppSettings::systemUrl();
+$qrLoginSvg = QrCodeService::renderSvg($qrLoginUrl, 220);
+
 require __DIR__ . '/includes/auth_header.php';
 ?>
 
@@ -73,6 +76,50 @@ require __DIR__ . '/includes/auth_header.php';
 <div class="auth-links">
     <a href="recuperar.php"><i class="bi bi-key" aria-hidden="true"></i> Recuperar clave</a>
     <a href="registro.php"><i class="bi bi-person-plus" aria-hidden="true"></i> Crear cuenta</a>
+</div>
+
+<div class="auth-qr-bar">
+    <button type="button" class="auth-qr-trigger" data-bs-toggle="modal" data-bs-target="#modalQrLogin">
+        <i class="bi bi-qr-code-scan" aria-hidden="true"></i>
+        <span>Acceso rápido con Código QR</span>
+    </button>
+</div>
+
+<!-- Modal Código QR de acceso desde Login -->
+<div class="modal fade" id="modalQrLogin" tabindex="-1" aria-labelledby="tituloQrLogin" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 390px;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h6 mb-0" id="tituloQrLogin">
+                    <i class="bi bi-qr-code-scan text-primary me-2" aria-hidden="true"></i>Acceso móvil por Código QR
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body text-center py-4">
+                <p class="small text-secondary mb-3">
+                    Escanea este código con la cámara de tu teléfono para abrir directamente <strong><?= e(APP_NAME) ?></strong>.
+                </p>
+                <div class="qr-frame mb-3" id="qrLoginContainer">
+                    <?= $qrLoginSvg ?>
+                </div>
+                <div class="qr-url-box justify-content-center mb-3">
+                    <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                    <span><?= e($qrLoginUrl) ?></span>
+                </div>
+                <div class="d-flex flex-wrap justify-content-center gap-2">
+                    <button type="button" class="btn btn-sm btn-light" data-copy-text="<?= e($qrLoginUrl) ?>">
+                        <i class="bi bi-clipboard me-1" aria-hidden="true"></i> Copiar enlace
+                    </button>
+                    <button type="button" class="btn btn-sm btn-primary" data-qr-download-png="#qrLoginContainer">
+                        <i class="bi bi-download me-1" aria-hidden="true"></i> Descargar PNG
+                    </button>
+                    <a class="btn btn-sm btn-light" href="api/qr.php?download=1">
+                        <i class="bi bi-filetype-svg me-1" aria-hidden="true"></i> SVG
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <?php require __DIR__ . '/includes/auth_footer.php'; ?>

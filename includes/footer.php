@@ -42,6 +42,49 @@ $pageScripts = $pageScripts ?? [];
     </div>
 </div>
 
+<!-- Modal de Acceso Rápido por Código QR -->
+<div class="modal fade" id="modalQrAcceso" tabindex="-1" aria-labelledby="tituloQrAcceso" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 400px;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h6 mb-0" id="tituloQrAcceso">
+                    <i class="bi bi-qr-code-scan text-primary me-2" aria-hidden="true"></i>Código QR del sistema
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body py-4 text-center">
+                <p class="small text-secondary mb-3">
+                    Escanea este código QR desde cualquier teléfono o tablet para acceder directamente a <strong><?= e(APP_NAME) ?></strong>.
+                </p>
+                <div class="qr-frame mb-3" id="qrModalContainer">
+                    <?= $qrModalSvg ?? QrCodeService::renderSvg(AppSettings::systemUrl(), 220) ?>
+                </div>
+                <div class="qr-url-box justify-content-center mb-3">
+                    <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                    <span><?= e($qrTargetUrl ?? AppSettings::systemUrl()) ?></span>
+                </div>
+                <div class="d-flex flex-wrap justify-content-center gap-2">
+                    <button type="button" class="btn btn-sm btn-light" data-copy-text="<?= e($qrTargetUrl ?? AppSettings::systemUrl()) ?>">
+                        <i class="bi bi-clipboard me-1" aria-hidden="true"></i> Copiar enlace
+                    </button>
+                    <button type="button" class="btn btn-sm btn-primary" data-qr-download-png="#qrModalContainer">
+                        <i class="bi bi-download me-1" aria-hidden="true"></i> PNG
+                    </button>
+                    <a class="btn btn-sm btn-light" href="api/qr.php?download=1">
+                        <i class="bi bi-filetype-svg me-1" aria-hidden="true"></i> SVG
+                    </a>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-between p-3">
+                <a class="btn btn-sm btn-light" href="configuracion.php?tab=qr">
+                    <i class="bi bi-sliders me-1" aria-hidden="true"></i> Cartel e impresión
+                </a>
+                <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Modal de Confirmación de Cierre de Sesión -->
 <div class="modal fade" id="modalCerrarSesion" tabindex="-1" aria-labelledby="tituloCerrarSesion" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" style="max-width: 380px;">

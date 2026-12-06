@@ -64,6 +64,47 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 flash('success', 'Color del tema actualizado en MySQL y PostgreSQL.');
                 redirect('configuracion.php?tab=apariencia');
 
+            case 'guardar_fuente':
+                $fontKey = trim((string) ($_POST['fuente'] ?? ''));
+                $savedFont = AppSettings::setFont($fontKey);
+
+                flash('success', 'Tipografía "' . $savedFont['label'] . '" aplicada a todo el sistema (incluyendo Login, Registro y Recuperar).');
+                redirect('configuracion.php?tab=apariencia');
+
+            case 'guardar_qr_url':
+                if (!RolePolicy::can('sistema.infraestructura')) {
+                    throw new InvalidArgumentException('Solo un administrador puede personalizar la URL del código QR.');
+                }
+                $customUrl = AppSettings::setCustomQrUrl((string) ($_POST['qr_custom_url'] ?? ''));
+                flash(
+                    'success',
+                    $customUrl !== ''
+                        ? 'URL personalizada del código QR guardada correctamente.'
+                        : 'El código QR volvió a la detección automática del dominio activo.'
+                );
+                redirect('configuracion.php?tab=qr');
+
+            case 'guardar_sms':
+                if (!RolePolicy::can('sistema.infraestructura')) {
+                    throw new InvalidArgumentException('Solo un administrador puede configurar la pasarela SMS.');
+                }
+                $savedSms = SmsService::saveConfig($_POST);
+                flash('success', 'Pasarela SMS actualizada (' . SmsService::providerLabel() . ').');
+                redirect('configuracion.php?tab=sistema');
+
+            case 'probar_sms':
+                if (!RolePolicy::can('sistema.infraestructura')) {
+                    throw new InvalidArgumentException('Solo un administrador puede enviar SMS de prueba.');
+                }
+                $destPhone = trim((string) ($_POST['telefono_prueba'] ?? ($userDb['telefono'] ?? '')));
+                $delivery = SmsService::sendTestSms($destPhone, nombre_completo($user));
+                if (($delivery['mode'] ?? 'demo') === 'demo') {
+                    flash('info', 'Prueba SMS completada en Modo Demostración para ' . $delivery['masked_phone'] . ' (código generado: ' . $delivery['demo_code'] . ').');
+                } else {
+                    flash('success', 'SMS de prueba enviado exitosamente a ' . $delivery['masked_phone'] . ' vía ' . $delivery['provider_label'] . '.');
+                }
+                redirect('configuracion.php?tab=sistema');
+
             case 'guardar_perfil':
                 $userService->actualizarPerfil($userId, $_POST);
                 AuthService::refreshSession($userId);
@@ -164,7 +205,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $tabRedirect = match ($action) {
             'guardar_perfil' => 'perfil',
             'cambiar_clave', 'guardar_seguridad' => 'seguridad',
-            'verificar_sincronizacion', 'sincronizar_secuencias', 'guardar_smtp', 'probar_smtp', 'guardar_inactividad', 'regenerar_sesion' => 'sistema',
+            'guardar_qr_url' => 'qr',
+            'verificar_sincronizacion', 'sincronizar_secuencias', 'guardar_smtp', 'probar_smtp', 'guardar_sms', 'probar_sms', 'guardar_inactividad', 'regenerar_sesion' => 'sistema',
             default => 'apariencia',
         };
         redirect('configuracion.php?tab=' . $tabRedirect);
@@ -176,7 +218,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 }
 
 $activeTab = (string) ($_GET['tab'] ?? 'apariencia');
-if (!in_array($activeTab, ['apariencia', 'perfil', 'seguridad', 'sistema'], true)) {
+if (!in_array($activeTab, ['apariencia', 'perfil', 'seguridad', 'qr', 'sistema'], true)) {
     $activeTab = 'apariencia';
 }
 
@@ -184,6 +226,16 @@ $canSeeInfra = RolePolicy::can('sistema.infraestructura');
 $smtpConfig = $canSeeInfra ? MailerService::getConfig() : null;
 $smtpReady = $canSeeInfra ? MailerService::isConfigured() : false;
 $smtpEnvManaged = $canSeeInfra ? MailerService::isEnvManaged() : false;
+$smsConfig = $canSeeInfra ? SmsService::getConfig() : null;
+$smsMode = $canSeeInfra ? SmsService::activeMode() : 'demo';
+$smsEnvManaged = $canSeeInfra ? SmsService::isEnvManaged() : false;
+$smsProviderLabel = SmsService::providerLabel($smsMode);
+$qrCustomUrl = AppSettings::customQrUrl();
+$qrUrl = AppSettings::systemUrl();
+$qrMainSvg = QrCodeService::renderSvg($qrUrl, 250);
+$qrPosterSvg = QrCodeService::renderSvg($qrUrl, 320);
+$currentFontSpec = AppSettings::fontSpec();
+$savedFontKey = (string) $currentFontSpec['key'];
 $parityReport = null;
 $parityError = '';
 if ($canSeeInfra) {
@@ -198,6 +250,7 @@ $themeRgb = color_a_rgb($savedColor);
 
 $pageTitle = 'Configuración';
 $activeNav = 'settings';
+$loadAllFonts = true;
 $pageScripts = ['assets/js/configuracion.js'];
 
 require __DIR__ . '/includes/header.php';
@@ -212,7 +265,7 @@ require __DIR__ . '/includes/header.php';
     <ul class="nav entity-tabs" id="settingsTabs" role="tablist">
         <li class="nav-item" role="presentation">
             <button class="nav-link entity-tab-btn<?= $activeTab === 'apariencia' ? ' active' : '' ?>"
-                    id="tabApariencia" data-bs-toggle="tab" data-bs-target="#paneApariencia"
+                    id="tabApariencia" data-bs-toggle="tab" data-bs-target="#paneApariencia" data-url-tab="apariencia"
                     type="button" role="tab" aria-controls="paneApariencia"
                     aria-selected="<?= $activeTab === 'apariencia' ? 'true' : 'false' ?>">
                 <i class="bi bi-palette tab-icon" aria-hidden="true"></i>
@@ -221,7 +274,7 @@ require __DIR__ . '/includes/header.php';
         </li>
         <li class="nav-item" role="presentation">
             <button class="nav-link entity-tab-btn<?= $activeTab === 'perfil' ? ' active' : '' ?>"
-                    id="tabPerfil" data-bs-toggle="tab" data-bs-target="#panePerfil"
+                    id="tabPerfil" data-bs-toggle="tab" data-bs-target="#panePerfil" data-url-tab="perfil"
                     type="button" role="tab" aria-controls="panePerfil"
                     aria-selected="<?= $activeTab === 'perfil' ? 'true' : 'false' ?>">
                 <i class="bi bi-person-badge tab-icon" aria-hidden="true"></i>
@@ -230,7 +283,7 @@ require __DIR__ . '/includes/header.php';
         </li>
         <li class="nav-item" role="presentation">
             <button class="nav-link entity-tab-btn<?= $activeTab === 'seguridad' ? ' active' : '' ?>"
-                    id="tabSeguridad" data-bs-toggle="tab" data-bs-target="#paneSeguridad"
+                    id="tabSeguridad" data-bs-toggle="tab" data-bs-target="#paneSeguridad" data-url-tab="seguridad"
                     type="button" role="tab" aria-controls="paneSeguridad"
                     aria-selected="<?= $activeTab === 'seguridad' ? 'true' : 'false' ?>">
                 <i class="bi bi-shield-lock tab-icon" aria-hidden="true"></i>
@@ -238,8 +291,17 @@ require __DIR__ . '/includes/header.php';
             </button>
         </li>
         <li class="nav-item" role="presentation">
+            <button class="nav-link entity-tab-btn<?= $activeTab === 'qr' ? ' active' : '' ?>"
+                    id="tabQr" data-bs-toggle="tab" data-bs-target="#paneQr" data-url-tab="qr"
+                    type="button" role="tab" aria-controls="paneQr"
+                    aria-selected="<?= $activeTab === 'qr' ? 'true' : 'false' ?>">
+                <i class="bi bi-qr-code tab-icon" aria-hidden="true"></i>
+                <span class="tab-title">Código QR</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
             <button class="nav-link entity-tab-btn<?= $activeTab === 'sistema' ? ' active' : '' ?>"
-                    id="tabSistema" data-bs-toggle="tab" data-bs-target="#paneSistema"
+                    id="tabSistema" data-bs-toggle="tab" data-bs-target="#paneSistema" data-url-tab="sistema"
                     type="button" role="tab" aria-controls="paneSistema"
                     aria-selected="<?= $activeTab === 'sistema' ? 'true' : 'false' ?>">
                 <i class="bi <?= $canSeeInfra ? 'bi-hdd-stack' : 'bi-clock-history' ?> tab-icon" aria-hidden="true"></i>
@@ -255,6 +317,7 @@ require __DIR__ . '/includes/header.php';
          role="tabpanel" aria-labelledby="tabApariencia" tabindex="0">
         <div class="settings-grid" id="settingsApp"
              data-current-color="<?= e($savedColor) ?>"
+             data-current-font="<?= e($savedFontKey) ?>"
              data-save-url="api/preferencias.php">
             <section class="settings-card">
                 <h2 class="settings-title"><i class="bi bi-circle-half" aria-hidden="true"></i> Tema visual</h2>
@@ -316,6 +379,42 @@ require __DIR__ . '/includes/header.php';
                         Aplicar
                     </button>
                 </form>
+
+                <div class="settings-divider"></div>
+
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
+                    <h2 class="settings-title mb-0"><i class="bi bi-fonts" aria-hidden="true"></i> Tipografía del sistema</h2>
+                    <span class="code-chip" id="activeFontBadge"><?= e($currentFontSpec['label']) ?></span>
+                </div>
+                <p class="settings-description">
+                    Cambia la fuente de toda la plataforma en tiempo real, incluyendo las pantallas públicas de <strong>Iniciar sesión</strong>, <strong>Registro</strong> y <strong>Recuperar contraseña</strong>.
+                </p>
+
+                <div class="font-grid mb-4" role="group" aria-label="Selector de tipografía del sistema">
+                    <?php foreach (FUENTES_SISTEMA as $fKey => $fMeta): ?>
+                        <?php $isCurrentFont = ($fKey === $savedFontKey); ?>
+                        <form class="font-option-form" method="post" action="configuracion.php"
+                              data-font-key="<?= e($fKey) ?>"
+                              data-font-label="<?= e($fMeta['label']) ?>"
+                              data-font-stack="<?= e($fMeta['css_stack']) ?>">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="accion" value="guardar_fuente">
+                            <input type="hidden" name="fuente" value="<?= e($fKey) ?>">
+                            <button type="submit"
+                                    class="font-card<?= $isCurrentFont ? ' active' : '' ?>"
+                                    aria-pressed="<?= $isCurrentFont ? 'true' : 'false' ?>">
+                                <div class="font-card-head">
+                                    <span class="font-card-name"><?= e($fMeta['label']) ?></span>
+                                    <span class="mode-tag"><?= e($fMeta['category']) ?></span>
+                                </div>
+                                <span class="font-card-sample" style="font-family: <?= e($fMeta['css_stack']) ?>;">
+                                    Aa Bb · UBV Lab 0123
+                                </span>
+                                <span class="font-card-desc"><?= e($fMeta['description']) ?></span>
+                            </button>
+                        </form>
+                    <?php endforeach; ?>
+                </div>
 
                 <div class="settings-divider"></div>
 
@@ -416,6 +515,9 @@ require __DIR__ . '/includes/header.php';
                         <div class="preview-note">
                             <i class="bi bi-palette" aria-hidden="true"></i>
                             <span id="previewHex"><?= e(strtoupper($savedColor)) ?></span>
+                            <span class="text-muted">·</span>
+                            <i class="bi bi-fonts" aria-hidden="true"></i>
+                            <span id="previewFont"><?= e($currentFontSpec['label']) ?></span>
                         </div>
                     </div>
                 </div>
@@ -584,7 +686,87 @@ require __DIR__ . '/includes/header.php';
         </div>
     </div>
 
-    <!-- 4. PESTAÑA: SESIÓN Y SISTEMA -->
+    <!-- 4. PESTAÑA: CÓDIGO QR -->
+    <div class="tab-pane fade<?= $activeTab === 'qr' ? ' show active' : '' ?>" id="paneQr"
+         role="tabpanel" aria-labelledby="tabQr" tabindex="0">
+        <section class="settings-card">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
+                <h2 class="settings-title mb-0"><i class="bi bi-qr-code-scan text-primary" aria-hidden="true"></i> Código QR de acceso al sistema</h2>
+                <span class="status-badge status-active">
+                    <i class="bi bi-check2-circle" aria-hidden="true"></i> Escaneo directo activo
+                </span>
+            </div>
+            <p class="settings-description">
+                Cualquier estudiante o docente puede escanear este código QR con la cámara de su teléfono para abrir directamente <strong><?= e(APP_NAME) ?></strong> sin escribir la dirección web.
+            </p>
+
+            <div class="qr-layout-grid">
+                <div class="qr-stage-card p-3 bg-surface-soft border rounded">
+                    <div class="qr-frame" id="qrSettingsContainer">
+                        <?= $qrMainSvg ?>
+                    </div>
+                    <div class="small text-muted">
+                        Nivel de corrección ISO M (15%) · Generación nativa vectorial
+                    </div>
+                </div>
+
+                <div>
+                    <label class="form-label d-block">Dirección de destino del Código QR</label>
+                    <div class="qr-url-box mb-3">
+                        <i class="bi bi-globe2" aria-hidden="true"></i>
+                        <span><?= e($qrUrl) ?></span>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2 mb-4">
+                        <button type="button" class="btn btn-primary" data-qr-download-png="#qrSettingsContainer">
+                            <i class="bi bi-download me-1" aria-hidden="true"></i> Descargar PNG
+                        </button>
+                        <a class="btn btn-light" href="api/qr.php?download=1">
+                            <i class="bi bi-filetype-svg me-1" aria-hidden="true"></i> Descargar SVG
+                        </a>
+                        <button type="button" class="btn btn-light" data-copy-text="<?= e($qrUrl) ?>">
+                            <i class="bi bi-clipboard me-1" aria-hidden="true"></i> Copiar enlace
+                        </button>
+                        <button type="button" class="btn btn-light" data-qr-print>
+                            <i class="bi bi-printer me-1" aria-hidden="true"></i> Imprimir cartel QR
+                        </button>
+                    </div>
+
+                    <div class="p-3 bg-surface-soft border rounded mb-4">
+                        <h3 class="settings-subtitle mb-2"><i class="bi bi-phone text-primary me-1" aria-hidden="true"></i> ¿Cómo usarlo en el laboratorio?</h3>
+                        <ul class="small text-secondary mb-0 ps-3">
+                            <li>Escanea el código desde la cámara del celular o cualquier lector QR.</li>
+                            <li>Redirige automáticamente a la dirección activa del sistema (en producción Vercel o servidor institucional).</li>
+                            <li>Usa <strong>Imprimir cartel QR</strong> para colocar el acceso visible en la puerta o cartelera del laboratorio.</li>
+                        </ul>
+                    </div>
+
+                    <?php if ($canSeeInfra): ?>
+                        <div class="settings-divider"></div>
+                        <form method="post" action="configuracion.php">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="accion" value="guardar_qr_url">
+
+                            <label class="form-label" for="qr_custom_url">URL personalizada del QR (opcional · solo Administrador)</label>
+                            <div class="d-flex flex-wrap gap-2">
+                                <input class="form-control flex-grow-1" type="url" id="qr_custom_url" name="qr_custom_url"
+                                       value="<?= e($qrCustomUrl) ?>" maxlength="200"
+                                       placeholder="Dejar vacío para detectar automáticamente el dominio actual">
+                                <button class="btn btn-primary text-nowrap" type="submit">
+                                    <i class="bi bi-save me-1" aria-hidden="true"></i> Guardar URL
+                                </button>
+                            </div>
+                            <div class="form-text">
+                                Útil si deseas fijar un dominio personalizado o apuntar desde XAMPP local a tu enlace en Vercel. Déjalo vacío para detección automática.
+                            </div>
+                        </form>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- 5. PESTAÑA: SESIÓN Y SISTEMA -->
     <div class="tab-pane fade<?= $activeTab === 'sistema' ? ' show active' : '' ?>" id="paneSistema"
          role="tabpanel" aria-labelledby="tabSistema" tabindex="0">
         <div class="row g-4">
@@ -811,9 +993,138 @@ require __DIR__ . '/includes/header.php';
                     </form>
                 </section>
             </div>
+
+            <div class="col-12">
+                <section class="settings-card">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                        <h2 class="settings-title mb-0"><i class="bi bi-phone-vibrate-fill text-primary" aria-hidden="true"></i> Pasarela SMS (Recuperación telefónica)</h2>
+                        <span class="status-badge <?= $smsMode === 'demo' ? 'status-maintenance' : 'status-active' ?>">
+                            <i class="bi <?= $smsMode === 'demo' ? 'bi-phone' : 'bi-broadcast' ?>" aria-hidden="true"></i>
+                            <?= e($smsProviderLabel) ?>
+                        </span>
+                    </div>
+                    <p class="settings-description">
+                        Controla el envío de códigos OTP de 6 dígitos al número telefónico del usuario en <strong>Recuperar contraseña</strong>. Opera en modo híbrido: envío real con <strong>Twilio SMS</strong> o <strong>Webhook HTTP</strong>, o <strong>Modo Demostración</strong> integrado sin cuentas externas.
+                    </p>
+
+                    <?php if ($smsEnvManaged): ?>
+                        <div class="app-alert alert-info mb-3" role="status">
+                            <div class="app-alert-content">
+                                <i class="bi bi-cloud-check-fill" aria-hidden="true"></i>
+                                <span>La pasarela SMS está definida mediante <code>Environment Variables</code> (<code>SMS_PROVIDER</code>, <code>TWILIO_*</code> o <code>SMS_WEBHOOK_*</code>). Puedes comprobarla con el botón <strong>Enviar SMS de prueba</strong>.</span>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
+                    <form method="post" action="configuracion.php" class="mb-4">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="accion" value="guardar_sms">
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-7">
+                                <label class="form-label" for="sms_provider">Proveedor de envío SMS <span class="required-mark">*</span></label>
+                                <select class="form-select" id="sms_provider" name="sms_provider" required>
+                                    <option value="demo"<?= ($smsConfig['provider'] ?? 'demo') === 'demo' ? ' selected' : '' ?>>Modo Demostración integrado (sin cuenta externa)</option>
+                                    <option value="twilio"<?= ($smsConfig['provider'] ?? '') === 'twilio' ? ' selected' : '' ?>>Twilio SMS (API REST oficial)</option>
+                                    <option value="webhook"<?= ($smsConfig['provider'] ?? '') === 'webhook' ? ' selected' : '' ?>>Pasarela HTTP Webhook JSON (personalizada)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label" for="sms_country_code">Código telefónico de país <span class="required-mark">*</span></label>
+                                <input class="form-control" type="text" id="sms_country_code" name="sms_country_code" required
+                                       pattern="^\+[0-9]{1,4}$" value="<?= e($smsConfig['country_code'] ?? '+58') ?>" placeholder="+58">
+                                <div class="form-text">Venezuela: <code>+58</code> (convierte 0414… a +58414…).</div>
+                            </div>
+                        </div>
+
+                        <div id="smsDemoInfo" class="app-alert alert-info mb-3<?= ($smsConfig['provider'] ?? 'demo') !== 'demo' ? ' d-none' : '' ?>" role="status">
+                            <div class="app-alert-content">
+                                <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+                                <span>En <strong>Modo Demostración</strong> el servidor genera códigos reales de 6 dígitos con cifrado bcrypt, expiración y límite de intentos, y los presenta en una vista previa SMS en pantalla para pruebas académicas inmediatas.</span>
+                            </div>
+                        </div>
+
+                        <div id="smsTwilioFields" class="row g-3 mb-3<?= ($smsConfig['provider'] ?? 'demo') !== 'twilio' ? ' d-none' : '' ?>">
+                            <div class="col-md-4">
+                                <label class="form-label" for="twilio_sid">Twilio Account SID</label>
+                                <input class="form-control" type="text" id="twilio_sid" name="twilio_sid"
+                                       value="<?= e($smsConfig['twilio_sid'] ?? '') ?>" placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="twilio_token">Twilio Auth Token</label>
+                                <div class="password-wrap">
+                                    <input class="form-control" type="password" id="twilio_token" name="twilio_token"
+                                           placeholder="<?= !empty($smsConfig['twilio_token']) ? 'Guardado (dejar vacío para mantener)' : 'Auth Token de Twilio' ?>"
+                                           autocomplete="new-password">
+                                    <button class="password-toggle" type="button" data-toggle-password="twilio_token" aria-label="Mostrar Auth Token">
+                                        <i class="bi bi-eye" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="twilio_from">Número remitente Twilio (E.164)</label>
+                                <input class="form-control" type="text" id="twilio_from" name="twilio_from"
+                                       value="<?= e($smsConfig['twilio_from'] ?? '') ?>" placeholder="+15017122661">
+                            </div>
+                        </div>
+
+                        <div id="smsWebhookFields" class="row g-3 mb-3<?= ($smsConfig['provider'] ?? 'demo') !== 'webhook' ? ' d-none' : '' ?>">
+                            <div class="col-md-7">
+                                <label class="form-label" for="sms_webhook_url">URL del endpoint Webhook (POST JSON)</label>
+                                <input class="form-control" type="url" id="sms_webhook_url" name="sms_webhook_url"
+                                       value="<?= e($smsConfig['webhook_url'] ?? '') ?>" placeholder="https://tu-pasarela-sms.com/api/send">
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label" for="sms_webhook_token">Token Bearer (opcional)</label>
+                                <div class="password-wrap">
+                                    <input class="form-control" type="password" id="sms_webhook_token" name="sms_webhook_token"
+                                           placeholder="<?= !empty($smsConfig['webhook_token']) ? 'Guardado (dejar vacío para mantener)' : 'Bearer token opcional' ?>"
+                                           autocomplete="new-password">
+                                    <button class="password-toggle" type="button" data-toggle-password="sms_webhook_token" aria-label="Mostrar token Webhook">
+                                        <i class="bi bi-eye" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button class="btn btn-primary" type="submit"<?= $smsEnvManaged ? ' disabled' : '' ?>>
+                            <i class="bi bi-save me-1" aria-hidden="true"></i> Guardar configuración SMS
+                        </button>
+                    </form>
+
+                    <div class="settings-divider"></div>
+
+                    <form method="post" action="configuracion.php" class="row g-2 align-items-end">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="accion" value="probar_sms">
+                        <div class="col-md-8">
+                            <label class="form-label" for="telefono_prueba">Enviar SMS de prueba al teléfono</label>
+                            <input class="form-control" type="tel" id="telefono_prueba" name="telefono_prueba" required
+                                   pattern="^(0412|0414|0424|0416|0426)[0-9]{7}$"
+                                   value="<?= e($userDb['telefono'] ?? '') ?>" placeholder="04141234567">
+                        </div>
+                        <div class="col-md-4">
+                            <button class="btn btn-light w-100" type="submit">
+                                <i class="bi bi-chat-square-text me-1" aria-hidden="true"></i> Enviar SMS de prueba
+                            </button>
+                        </div>
+                    </form>
+                </section>
+            </div>
             <?php endif; ?>
         </div>
     </div>
 </div>
+
+<!-- Cartel exclusivo para impresión del Código QR (visible solo al pulsar "Imprimir cartel QR") -->
+<section class="qr-poster-print" aria-hidden="true">
+    <p style="text-transform:uppercase;letter-spacing:.08em;font-weight:700;margin-bottom:4pt;"><?= e(APP_INSTITUTION) ?></p>
+    <h1><?= e(APP_NAME) ?> · <?= e(APP_SUBTITLE) ?></h1>
+    <p>Escanea este código QR con la cámara de tu teléfono para acceder al sistema de reservas del laboratorio.</p>
+    <div class="qr-frame">
+        <?= $qrPosterSvg ?>
+    </div>
+    <div class="qr-poster-url"><?= e($qrUrl) ?></div>
+</section>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>

@@ -85,7 +85,7 @@
         }
 
         // 2. Teléfono: solo números, 11 dígitos
-        if (name === 'telefono' || id === 'telefono' || id === 'nu_telefono' || id === 'eu_telefono' || id === 'pf_telefono') {
+        if (name === 'telefono' || name === 'telefono_prueba' || id === 'telefono' || id === 'telefono_prueba' || id === 'nu_telefono' || id === 'eu_telefono' || id === 'pf_telefono') {
             const clean = val.replace(/\D/g, '').slice(0, 11);
             if (clean !== val) input.value = clean;
             return;
@@ -139,8 +139,8 @@
             return;
         }
 
-        // 7. Código de verificación (recuperar.php): exactamente 6 dígitos
-        if (name === 'codigo' || id === 'codigo') {
+        // 7. Código de verificación (recuperar.php correo o SMS): exactamente 6 dígitos
+        if (name === 'codigo' || id === 'codigo' || name === 'codigo_telefono' || id === 'codigo_telefono') {
             const clean = val.replace(/\D/g, '').slice(0, 6);
             if (clean !== val) input.value = clean;
             return;
@@ -209,7 +209,7 @@
         }
 
         // 3. Teléfono
-        if (name === 'telefono' || id === 'telefono' || id === 'nu_telefono' || id === 'eu_telefono' || id === 'pf_telefono') {
+        if (name === 'telefono' || name === 'telefono_prueba' || id === 'telefono' || id === 'telefono_prueba' || id === 'nu_telefono' || id === 'eu_telefono' || id === 'pf_telefono') {
             if (!/^(0412|0414|0424|0416|0426)[0-9]{7}$/.test(val)) {
                 setValidity(input, false, 'Debe tener exactamente 11 dígitos e iniciar con 0412, 0414, 0424, 0416 o 0426.');
                 return false;
@@ -294,16 +294,16 @@
             }
         }
 
-        // 12. Identificador de acceso / recuperación (cédula o correo)
+        // 12. Identificador de acceso / recuperación (cédula, correo o teléfono)
         if (name === 'identificador' || id === 'identificador') {
             if (val.length < 6 || val.length > 100) {
-                setValidity(input, false, 'Ingrese su cédula o correo (entre 6 y 100 caracteres).');
+                setValidity(input, false, 'Ingrese su cédula, correo o teléfono (entre 6 y 100 caracteres).');
                 return false;
             }
         }
 
-        // 13. Código de verificación de 6 dígitos
-        if (name === 'codigo' || id === 'codigo') {
+        // 13. Código de verificación de 6 dígitos (correo o SMS)
+        if (name === 'codigo' || id === 'codigo' || name === 'codigo_telefono' || id === 'codigo_telefono') {
             if (!/^[0-9]{6}$/.test(val)) {
                 setValidity(input, false, 'El código debe tener exactamente 6 dígitos numéricos.');
                 return false;

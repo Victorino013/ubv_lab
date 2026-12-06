@@ -31,6 +31,9 @@ $themeColor = DEFAULT_THEME_COLOR;
 $themeRgb = color_a_rgb($themeColor);
 $themeMode = theme_mode();
 $onPrimary = color_contraste_texto($themeColor);
+$fontSpec = AppSettings::fontSpec();
+$fontKey = (string) $fontSpec['key'];
+$fontGoogleHref = AppSettings::googleFontsHref($fontKey, false);
 
 $statusBadge = static function (bool $ok, string $okText = 'Listo', string $failText = 'Pendiente'): string {
     return $ok
@@ -39,11 +42,14 @@ $statusBadge = static function (bool $ok, string $okText = 'Listo', string $fail
 };
 ?>
 <!doctype html>
-<html lang="es" data-theme="<?= e($themeMode) ?>">
+<html lang="es" data-theme="<?= e($themeMode) ?>" data-font="<?= e($fontKey) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Instalador — <?= e(APP_NAME) ?></title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="<?= e($fontGoogleHref) ?>" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendor/bootstrap/bootstrap.min.css">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
     <link rel="stylesheet" href="assets/css/app.css?v=<?= e(APP_ASSET_VERSION) ?>">
@@ -52,6 +58,9 @@ $statusBadge = static function (bool $ok, string $okText = 'Listo', string $fail
             --primary-color: <?= e($themeColor) ?>;
             --primary-rgb: <?= e($themeRgb) ?>;
             --on-primary: <?= e($onPrimary) ?>;
+            --font-ui: <?= $fontSpec['css_stack'] ?>;
+            --bs-body-font-family: var(--font-ui);
+            --bs-font-sans-serif: var(--font-ui);
         }
     </style>
 </head>

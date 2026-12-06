@@ -27,8 +27,9 @@ if (!function_exists('app_env')) {
 define('APP_NAME', 'UBV Lab');
 define('APP_SUBTITLE', 'Laboratorio de Programación');
 define('APP_INSTITUTION', 'UBV Sede Zulia · PFG Informática');
-define('APP_ASSET_VERSION', '5.0.0');
+define('APP_ASSET_VERSION', '5.1.0');
 define('APP_ROOT', dirname(__DIR__));
+define('APP_PUBLIC_URL', rtrim(app_env(['APP_PUBLIC_URL', 'APP_URL'], ''), '/'));
 define(
     'APP_IS_SERVERLESS',
     app_env(['VERCEL', 'VERCEL_ENV']) !== '' || strtolower(app_env(['SESSION_DRIVER'])) === 'database'
@@ -74,6 +75,84 @@ define('RECOVERY_RESEND_COOLDOWN', 60);
 define('RECOVERY_MAX_ATTEMPTS', 5);
 define('RESERVA_MAX_DIAS_FUTURO', 90);
 define('DEFAULT_THEME_COLOR', '#0d6efd');
+define('DEFAULT_FONT_KEY', 'plus_jakarta');
+
+/**
+ * Catálogo de tipografías disponibles para todo el sistema (incluyendo Login, Registro y Recuperar).
+ */
+define('FUENTES_SISTEMA', [
+    'plus_jakarta' => [
+        'label' => 'Plus Jakarta Sans',
+        'category' => 'Sans moderna',
+        'description' => 'Geométrica limpia y balanceada (predeterminada).',
+        'css_stack' => '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        'google_family' => 'Plus+Jakarta+Sans:wght@400;500;600;700;800',
+    ],
+    'inter' => [
+        'label' => 'Inter',
+        'category' => 'Neogrotesca UI',
+        'description' => 'Máxima legibilidad para tablas, formularios y paneles.',
+        'css_stack' => '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        'google_family' => 'Inter:wght@400;500;600;700;800',
+    ],
+    'poppins' => [
+        'label' => 'Poppins',
+        'category' => 'Geométrica',
+        'description' => 'Trazos circulares modernos con identidad visual marcada.',
+        'css_stack' => '"Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        'google_family' => 'Poppins:wght@400;500;600;700;800',
+    ],
+    'montserrat' => [
+        'label' => 'Montserrat',
+        'category' => 'Institucional',
+        'description' => 'Carácter urbano contemporáneo para encabezados firmes.',
+        'css_stack' => '"Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        'google_family' => 'Montserrat:wght@400;500;600;700;800',
+    ],
+    'merriweather' => [
+        'label' => 'Merriweather',
+        'category' => 'Serif académica',
+        'description' => 'Estilo editorial clásico pensado para lectura prolongada.',
+        'css_stack' => '"Merriweather", Georgia, "Times New Roman", serif',
+        'google_family' => 'Merriweather:wght@400;700;900',
+    ],
+    'roboto_slab' => [
+        'label' => 'Roboto Slab',
+        'category' => 'Slab Serif',
+        'description' => 'Serif técnica universitaria de trazos sólidos y claros.',
+        'css_stack' => '"Roboto Slab", Georgia, serif',
+        'google_family' => 'Roboto+Slab:wght@400;500;600;700;800',
+    ],
+    'space_grotesk' => [
+        'label' => 'Space Grotesk',
+        'category' => 'Tecnológica',
+        'description' => 'Estética de laboratorio de programación e ingeniería.',
+        'css_stack' => '"Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        'google_family' => 'Space+Grotesk:wght@400;500;600;700',
+    ],
+    'jetbrains_mono' => [
+        'label' => 'JetBrains Mono',
+        'category' => 'Monoespaciada',
+        'description' => 'Tipografía de código con ancho uniforme en toda la interfaz.',
+        'css_stack' => '"JetBrains Mono", "Cascadia Code", Consolas, monospace',
+        'google_family' => 'JetBrains+Mono:wght@400;500;600;700',
+    ],
+]);
+
+/**
+ * Configuración base de pasarela SMS para recuperación telefónica (híbrido:
+ * Twilio REST / Webhook HTTP / Modo demostración integrado).
+ */
+define('SMS_CONFIG', [
+    'provider' => strtolower(app_env(['SMS_PROVIDER'], 'demo')),
+    'twilio_sid' => app_env(['TWILIO_ACCOUNT_SID'], ''),
+    'twilio_token' => app_env(['TWILIO_AUTH_TOKEN'], ''),
+    'twilio_from' => app_env(['TWILIO_FROM'], ''),
+    'webhook_url' => app_env(['SMS_WEBHOOK_URL'], ''),
+    'webhook_token' => app_env(['SMS_WEBHOOK_TOKEN'], ''),
+    'country_code' => app_env(['SMS_COUNTRY_CODE'], '+58'),
+    'timeout' => 12,
+]);
 
 /**
  * Configuración base de correo SMTP para envío real de códigos de recuperación.

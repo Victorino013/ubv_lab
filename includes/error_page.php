@@ -7,21 +7,34 @@ $themeColor = defined('DEFAULT_THEME_COLOR') ? DEFAULT_THEME_COLOR : '#0d6efd';
 $themeRgb = '13, 110, 253';
 $onPrimary = function_exists('color_contraste_texto') ? color_contraste_texto($themeColor) : '#ffffff';
 $themeMode = function_exists('theme_mode') ? theme_mode() : 'dark';
+$fontSpec = class_exists('AppSettings') ? AppSettings::fontSpec() : [
+    'key' => 'plus_jakarta',
+    'css_stack' => '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+];
+$fontGoogleHref = class_exists('AppSettings') ? AppSettings::googleFontsHref($fontSpec['key'], false) : '';
 ?>
 <!doctype html>
-<html lang="es" data-theme="<?= e($themeMode) ?>">
+<html lang="es" data-theme="<?= e($themeMode) ?>" data-font="<?= e($fontSpec['key']) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($errorTitle) ?> · <?= e(defined('APP_NAME') ? APP_NAME : 'UBV Lab') ?></title>
+    <?php if ($fontGoogleHref !== ''): ?>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="<?= e($fontGoogleHref) ?>" rel="stylesheet">
+    <?php endif; ?>
     <link rel="stylesheet" href="assets/vendor/bootstrap/bootstrap.min.css">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="assets/css/app.css?v=<?= e(defined('APP_ASSET_VERSION') ? APP_ASSET_VERSION : '5.0.0') ?>">
+    <link rel="stylesheet" href="assets/css/app.css?v=<?= e(defined('APP_ASSET_VERSION') ? APP_ASSET_VERSION : '5.1.0') ?>">
     <style>
         :root {
             --primary-color: <?= e($themeColor) ?>;
             --primary-rgb: <?= e($themeRgb) ?>;
             --on-primary: <?= e($onPrimary) ?>;
+            --font-ui: <?= $fontSpec['css_stack'] ?>;
+            --bs-body-font-family: var(--font-ui);
+            --bs-font-sans-serif: var(--font-ui);
         }
     </style>
 </head>

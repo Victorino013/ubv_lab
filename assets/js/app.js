@@ -69,6 +69,114 @@
         if (event.key === THEME_STORAGE_KEY && (event.newValue === 'light' || event.newValue === 'dark')) {
             applyThemeMode(event.newValue, false);
         }
+        if (event.key === 'ubv_font_family' && event.newValue) {
+            try {
+                const payload = JSON.parse(event.newValue);
+                if (payload?.key && payload?.stack) {
+                    rootEl.setAttribute('data-font', payload.key);
+                    rootEl.style.setProperty('--font-ui', payload.stack);
+                    rootEl.style.setProperty('--bs-body-font-family', payload.stack);
+                    rootEl.style.setProperty('--bs-font-sans-serif', payload.stack);
+                }
+            } catch {
+                /* valor no JSON */
+            }
+        }
+    });
+
+    /* Utilidades de Código QR: copiar enlace, descargar PNG vectorial e imprimir cartel */
+    document.addEventListener('click', async (event) => {
+        const copyBtn = event.target.closest('[data-copy-text]');
+        if (copyBtn) {
+            event.preventDefault();
+            const text = copyBtn.getAttribute('data-copy-text') || '';
+            if (!text) {
+                return;
+            }
+            try {
+                if (navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(text);
+                } else {
+                    const tmp = document.createElement('textarea');
+                    tmp.value = text;
+                    tmp.setAttribute('readonly', '');
+                    tmp.style.position = 'fixed';
+                    tmp.style.opacity = '0';
+                    document.body.appendChild(tmp);
+                    tmp.select();
+                    document.execCommand('copy');
+                    tmp.remove();
+                }
+                const successMsg = copyBtn.getAttribute('data-copy-message') || 'Enlace copiado al portapapeles.';
+                window.ubvToast?.(successMsg, 'success');
+            } catch {
+                window.ubvToast?.('No fue posible copiar automáticamente. Seleccione y copie el texto manualmente.', 'warning');
+            }
+            return;
+        }
+
+        const downloadPngBtn = event.target.closest('[data-qr-download-png]');
+        if (downloadPngBtn) {
+            event.preventDefault();
+            const containerSelector = downloadPngBtn.getAttribute('data-qr-download-png');
+            const container = containerSelector ? document.querySelector(containerSelector) : null;
+            const svgEl = container?.querySelector('svg');
+            if (!svgEl) {
+                window.ubvToast?.('No se encontró el gráfico QR para descargar.', 'warning');
+                return;
+            }
+
+            try {
+                const serializer = new XMLSerializer();
+                const svgSource = serializer.serializeToString(svgEl);
+                const svgBlob = new Blob([svgSource], { type: 'image/svg+xml;charset=utf-8' });
+                const blobUrl = URL.createObjectURL(svgBlob);
+
+                const img = new Image();
+                img.onload = () => {
+                    const size = 800;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = size;
+                    canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+                    if (ctx) {
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(0, 0, size, size);
+                        ctx.imageSmoothingEnabled = false;
+                        ctx.drawImage(img, 0, 0, size, size);
+                        const pngUrl = canvas.toDataURL('image/png');
+                        const link = document.createElement('a');
+                        link.href = pngUrl;
+                        link.download = 'ubv-lab-acceso-qr.png';
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+                    }
+                    URL.revokeObjectURL(blobUrl);
+                };
+                img.onerror = () => {
+                    URL.revokeObjectURL(blobUrl);
+                    window.ubvToast?.('No se pudo exportar la imagen PNG.', 'danger');
+                };
+                img.src = blobUrl;
+            } catch {
+                window.ubvToast?.('No fue posible generar el archivo PNG.', 'danger');
+            }
+            return;
+        }
+
+        const printQrBtn = event.target.closest('[data-qr-print]');
+        if (printQrBtn) {
+            event.preventDefault();
+            document.body.classList.add('printing-qr-poster');
+            window.setTimeout(() => {
+                window.print();
+            }, 60);
+        }
+    });
+
+    window.addEventListener('afterprint', () => {
+        document.body.classList.remove('printing-qr-poster');
     });
 
     /* Sidebar móvil */

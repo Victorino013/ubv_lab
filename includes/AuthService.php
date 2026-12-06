@@ -2,10 +2,11 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/MailerService.php';
+require_once __DIR__ . '/SmsService.php';
 
 /**
  * AuthService - Módulo profundo para autenticación, ciclo de vida de sesión
- * y flujo completo de recuperación de acceso (pregunta secreta y código OTP).
+ * y flujo completo de recuperación de acceso (pregunta secreta, código por correo y código SMS).
  */
 final class AuthService
 {
@@ -189,7 +190,7 @@ final class AuthService
     }
 
     /* ============================================================
-       RECUPERACIÓN DE ACCESO (PREGUNTA SECRETA + CÓDIGO OTP SMTP)
+       RECUPERACIÓN DE ACCESO (PREGUNTA SECRETA + CORREO OTP + SMS OTP)
        ============================================================ */
 
     public static function iniciarRecuperacion(string $rawIdentifier): array
@@ -197,30 +198,46 @@ final class AuthService
         $identifier = normalizar_identificador($rawIdentifier);
 
         if (mb_strlen($identifier) < 6 || mb_strlen($identifier) > 100) {
-            throw new InvalidArgumentException('Ingrese una cédula o correo válido (entre 6 y 100 caracteres).');
+            throw new InvalidArgumentException('Ingrese una cédula, correo o teléfono válido (entre 6 y 100 caracteres).');
         }
 
         $account = self::findRecoveryAccount($identifier);
         if (!$account) {
-            throw new InvalidArgumentException('No se encontró una cuenta con esa cédula o correo.');
+            throw new InvalidArgumentException('No se encontró una cuenta con esa cédula, correo o número telefónico.');
         }
 
         $hasQuestion = !empty($account['pregunta']);
         $hasEmail = email_valido((string) ($account['correo'] ?? ''));
+        $hasPhone = telefono_valido((string) ($account['telefono'] ?? ''));
 
-        if (!$hasQuestion && !$hasEmail) {
-            throw new InvalidArgumentException('Esta cuenta no tiene pregunta de seguridad ni correo válido configurado. Contacte al administrador.');
+        if (!$hasQuestion && !$hasEmail && !$hasPhone) {
+            throw new InvalidArgumentException('Esta cuenta no tiene métodos de recuperación configurados. Contacte al administrador.');
+        }
+
+        // Si el usuario buscó la cuenta por su teléfono, activar el método SMS directamente
+        if ($hasPhone && telefono_valido($identifier) && $identifier === (string) $account['telefono']) {
+            $defaultMethod = 'telefono';
+        } elseif ($hasQuestion) {
+            $defaultMethod = 'pregunta';
+        } elseif ($hasEmail) {
+            $defaultMethod = 'codigo';
+        } else {
+            $defaultMethod = 'telefono';
         }
 
         $flow = [
             'id_usuario' => (int) $account['id_usuario'],
             'cedula' => (string) $account['cedula'],
-            'metodo' => $hasQuestion ? 'pregunta' : 'codigo',
+            'metodo' => $defaultMethod,
             'verificado' => false,
             'intentos' => 0,
             'codigo_hash' => null,
             'codigo_expira' => 0,
             'codigo_enviado_en' => 0,
+            'sms_codigo_hash' => null,
+            'sms_codigo_expira' => 0,
+            'sms_codigo_enviado_en' => 0,
+            'sms_demo_code' => null,
         ];
 
         $_SESSION['recuperacion'] = $flow;
@@ -235,7 +252,7 @@ final class AuthService
             return;
         }
 
-        if (!in_array($targetMethod, ['pregunta', 'codigo'], true)) {
+        if (!in_array($targetMethod, ['pregunta', 'codigo', 'telefono'], true)) {
             $targetMethod = 'pregunta';
         }
 
@@ -246,11 +263,15 @@ final class AuthService
         }
 
         if ($targetMethod === 'pregunta' && empty($account['pregunta'])) {
-            throw new InvalidArgumentException('Esta cuenta no tiene pregunta de seguridad configurada. Utilice el código por correo.');
+            throw new InvalidArgumentException('Esta cuenta no tiene pregunta de seguridad configurada. Utilice correo o código telefónico.');
         }
 
         if ($targetMethod === 'codigo' && !email_valido((string) ($account['correo'] ?? ''))) {
             throw new InvalidArgumentException('Esta cuenta no tiene un correo electrónico válido para enviar códigos.');
+        }
+
+        if ($targetMethod === 'telefono' && !telefono_valido((string) ($account['telefono'] ?? ''))) {
+            throw new InvalidArgumentException('Esta cuenta no tiene un número telefónico móvil válido para enviar códigos SMS.');
         }
 
         $_SESSION['recuperacion']['metodo'] = $targetMethod;
@@ -299,7 +320,49 @@ final class AuthService
     }
 
     /**
-     * Verifica el código OTP de 6 dígitos ingresado por el usuario.
+     * Genera y envía un código OTP de 6 dígitos al número telefónico registrado (vía SmsService).
+     */
+    public static function enviarCodigoTelefono(): array
+    {
+        $flow = self::currentRecoveryFlow();
+        if (!$flow || !empty($flow['verificado'])) {
+            throw new InvalidArgumentException('Inicie nuevamente la recuperación de acceso.');
+        }
+
+        $account = self::findRecoveryAccount((string) $flow['cedula']);
+        if (!$account || !telefono_valido((string) ($account['telefono'] ?? ''))) {
+            throw new InvalidArgumentException('La cuenta no tiene un número telefónico móvil válido registrado.');
+        }
+
+        $now = time();
+        $lastSent = (int) ($flow['sms_codigo_enviado_en'] ?? 0);
+        $elapsed = $now - $lastSent;
+        if ($lastSent > 0 && $elapsed < RECOVERY_RESEND_COOLDOWN) {
+            $wait = RECOVERY_RESEND_COOLDOWN - $elapsed;
+            throw new InvalidArgumentException("Espere {$wait} segundos antes de solicitar un nuevo código SMS.");
+        }
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $fullName = trim((string) $account['nombre'] . ' ' . (string) $account['apellido']);
+
+        $delivery = SmsService::sendRecoveryCode(
+            (string) $account['telefono'],
+            $fullName,
+            $code,
+            RECOVERY_CODE_TTL
+        );
+
+        $_SESSION['recuperacion']['metodo'] = 'telefono';
+        $_SESSION['recuperacion']['sms_codigo_hash'] = password_hash($code, PASSWORD_BCRYPT);
+        $_SESSION['recuperacion']['sms_codigo_expira'] = $now + RECOVERY_CODE_TTL;
+        $_SESSION['recuperacion']['sms_codigo_enviado_en'] = $now;
+        $_SESSION['recuperacion']['sms_demo_code'] = $delivery['demo_code'];
+
+        return $delivery;
+    }
+
+    /**
+     * Verifica el código OTP de 6 dígitos enviado al correo electrónico.
      */
     public static function verificarCodigoRecuperacion(string $submittedCode): void
     {
@@ -334,10 +397,57 @@ final class AuthService
         if (password_verify($submittedCode, $codeHash)) {
             $_SESSION['recuperacion']['verificado'] = true;
             $_SESSION['recuperacion']['codigo_hash'] = null;
+            $_SESSION['recuperacion']['sms_codigo_hash'] = null;
+            $_SESSION['recuperacion']['sms_demo_code'] = null;
             return;
         }
 
         self::registerFailedRecoveryAttempt('Código de verificación incorrecto.');
+    }
+
+    /**
+     * Verifica el código OTP de 6 dígitos enviado al número telefónico.
+     */
+    public static function verificarCodigoTelefono(string $submittedCode): void
+    {
+        $flow = self::currentRecoveryFlow();
+        if (!$flow) {
+            throw new InvalidArgumentException('Inicie nuevamente la recuperación de acceso.');
+        }
+
+        if ((int) ($flow['intentos'] ?? 0) >= RECOVERY_MAX_ATTEMPTS) {
+            self::reiniciarRecuperacion();
+            throw new RuntimeException('Demasiados intentos fallidos. Inicie el proceso nuevamente.');
+        }
+
+        $codeHash = (string) ($flow['sms_codigo_hash'] ?? '');
+        $expiresAt = (int) ($flow['sms_codigo_expira'] ?? 0);
+
+        if ($codeHash === '' || $expiresAt <= 0) {
+            throw new InvalidArgumentException('Primero solicite el envío del código SMS a su número telefónico.');
+        }
+
+        if (time() > $expiresAt) {
+            $_SESSION['recuperacion']['sms_codigo_hash'] = null;
+            $_SESSION['recuperacion']['sms_codigo_expira'] = 0;
+            $_SESSION['recuperacion']['sms_demo_code'] = null;
+            throw new InvalidArgumentException('El código telefónico ha expirado. Solicite uno nuevo.');
+        }
+
+        $submittedCode = trim($submittedCode);
+        if (!codigo_verificacion_valido($submittedCode)) {
+            throw new InvalidArgumentException('Ingrese un código SMS válido de exactamente 6 dígitos numéricos.');
+        }
+
+        if (password_verify($submittedCode, $codeHash)) {
+            $_SESSION['recuperacion']['verificado'] = true;
+            $_SESSION['recuperacion']['codigo_hash'] = null;
+            $_SESSION['recuperacion']['sms_codigo_hash'] = null;
+            $_SESSION['recuperacion']['sms_demo_code'] = null;
+            return;
+        }
+
+        self::registerFailedRecoveryAttempt('Código telefónico incorrecto.');
     }
 
     /**
@@ -376,6 +486,8 @@ final class AuthService
         if (password_verify(normalizar_respuesta($answer), (string) $question['respuesta_hash'])) {
             $_SESSION['recuperacion']['verificado'] = true;
             $_SESSION['recuperacion']['codigo_hash'] = null;
+            $_SESSION['recuperacion']['sms_codigo_hash'] = null;
+            $_SESSION['recuperacion']['sms_demo_code'] = null;
             return;
         }
 
@@ -445,12 +557,21 @@ final class AuthService
 
         $hasQuestion = $account !== null && !empty($account['pregunta']);
         $hasEmail = $account !== null && email_valido((string) ($account['correo'] ?? ''));
-        $activeMethod = (string) ($flow['metodo'] ?? ($hasQuestion ? 'pregunta' : 'codigo'));
+        $hasPhone = $account !== null && telefono_valido((string) ($account['telefono'] ?? ''));
+        $availableMethods = [];
+        if ($hasQuestion) {
+            $availableMethods[] = 'pregunta';
+        }
+        if ($hasEmail) {
+            $availableMethods[] = 'codigo';
+        }
+        if ($hasPhone) {
+            $availableMethods[] = 'telefono';
+        }
 
-        if ($activeMethod === 'pregunta' && !$hasQuestion && $hasEmail) {
-            $activeMethod = 'codigo';
-        } elseif ($activeMethod === 'codigo' && !$hasEmail && $hasQuestion) {
-            $activeMethod = 'pregunta';
+        $activeMethod = (string) ($flow['metodo'] ?? ($availableMethods[0] ?? 'pregunta'));
+        if ($availableMethods !== [] && !in_array($activeMethod, $availableMethods, true)) {
+            $activeMethod = $availableMethods[0];
         }
 
         $nowTs = time();
@@ -459,18 +580,36 @@ final class AuthService
         $sentAt = (int) ($flow['codigo_enviado_en'] ?? 0);
         $resendWait = $sentAt > 0 ? max(0, RECOVERY_RESEND_COOLDOWN - ($nowTs - $sentAt)) : 0;
 
+        $smsCodeExpiresIn = max(0, (int) ($flow['sms_codigo_expira'] ?? 0) - $nowTs);
+        $smsCodeActive = !empty($flow['sms_codigo_hash']) && $smsCodeExpiresIn > 0;
+        $smsSentAt = (int) ($flow['sms_codigo_enviado_en'] ?? 0);
+        $smsResendWait = $smsSentAt > 0 ? max(0, RECOVERY_RESEND_COOLDOWN - ($nowTs - $smsSentAt)) : 0;
+        $smsMode = SmsService::activeMode();
+        $smsDemoCode = ($smsCodeActive && $smsMode === 'demo' && !empty($flow['sms_demo_code']))
+            ? (string) $flow['sms_demo_code']
+            : null;
+
         return [
             'flow' => $flow,
             'account' => $account,
             'step' => $step,
             'has_question' => $hasQuestion,
             'has_email' => $hasEmail,
+            'has_phone' => $hasPhone,
+            'available_methods' => $availableMethods,
             'active_method' => $activeMethod,
             'code_expires_in' => $codeExpiresIn,
             'code_active' => $codeActive,
             'resend_wait' => $resendWait,
             'smtp_ready' => MailerService::isConfigured(),
             'masked_email' => $hasEmail ? mask_email((string) $account['correo']) : '',
+            'masked_phone' => $hasPhone ? mask_phone((string) $account['telefono']) : '',
+            'sms_code_expires_in' => $smsCodeExpiresIn,
+            'sms_code_active' => $smsCodeActive,
+            'sms_resend_wait' => $smsResendWait,
+            'sms_mode' => $smsMode,
+            'sms_provider_label' => SmsService::providerLabel($smsMode),
+            'sms_demo_code' => $smsDemoCode,
         ];
     }
 
@@ -533,9 +672,9 @@ final class AuthService
                 p.pregunta
              FROM usuarios u
              LEFT JOIN preguntas_seguridad p ON p.id_usuario = u.id_usuario
-             WHERE u.cedula = ? OR LOWER(u.correo) = LOWER(?)
+             WHERE u.cedula = ? OR LOWER(u.correo) = LOWER(?) OR u.telefono = ?
              LIMIT 1',
-            [$identifier, $identifier]
+            [$identifier, $identifier, $identifier]
         );
     }
 

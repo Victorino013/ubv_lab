@@ -12,6 +12,11 @@ $themeColor = theme_color();
 $themeRgb = color_a_rgb($themeColor);
 $onPrimary = color_contraste_texto($themeColor);
 $themeMode = theme_mode();
+$fontSpec = AppSettings::fontSpec();
+$fontKey = (string) $fontSpec['key'];
+$fontGoogleHref = AppSettings::googleFontsHref($fontKey, !empty($loadAllFonts));
+$qrTargetUrl = AppSettings::systemUrl();
+$qrModalSvg = QrCodeService::renderSvg($qrTargetUrl, 220);
 $canSeeInfra = RolePolicy::can('sistema.infraestructura');
 $canSeeReports = RolePolicy::can('reportes.ver');
 $dbStatus = $canSeeInfra ? Database::status() : [];
@@ -34,7 +39,7 @@ if ($canSeeReports) {
 $navItems['settings'] = ['label' => 'Configuración', 'icon' => 'bi-sliders2', 'href' => 'configuracion.php'];
 ?>
 <!doctype html>
-<html lang="es" data-theme="<?= e($themeMode) ?>">
+<html lang="es" data-theme="<?= e($themeMode) ?>" data-font="<?= e($fontKey) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -42,7 +47,7 @@ $navItems['settings'] = ['label' => 'Configuración', 'icon' => 'bi-sliders2', '
     <title><?= e($pageTitle) ?> — <?= e(APP_NAME) ?></title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link id="ubvGoogleFontsLink" href="<?= e($fontGoogleHref) ?>" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendor/bootstrap/bootstrap.min.css">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
     <link rel="stylesheet" href="assets/css/app.css?v=<?= e(APP_ASSET_VERSION) ?>">
@@ -51,6 +56,9 @@ $navItems['settings'] = ['label' => 'Configuración', 'icon' => 'bi-sliders2', '
             --primary-color: <?= e($themeColor) ?>;
             --primary-rgb: <?= e($themeRgb) ?>;
             --on-primary: <?= e($onPrimary) ?>;
+            --font-ui: <?= $fontSpec['css_stack'] ?>;
+            --bs-body-font-family: var(--font-ui);
+            --bs-font-sans-serif: var(--font-ui);
         }
     </style>
 </head>
@@ -135,6 +143,11 @@ $navItems['settings'] = ['label' => 'Configuración', 'icon' => 'bi-sliders2', '
                 <i class="bi bi-clock-history" aria-hidden="true"></i>
                 <span id="inactivityClock"><?= sprintf('%02d:%02d', intdiv($remaining, 60), $remaining % 60) ?></span>
             </div>
+
+            <button class="topbar-icon-btn" type="button" data-bs-toggle="modal" data-bs-target="#modalQrAcceso"
+                    aria-label="Mostrar código QR de acceso" title="Código QR de acceso al sistema">
+                <i class="bi bi-qr-code-scan" aria-hidden="true"></i>
+            </button>
 
             <button class="topbar-icon-btn" type="button" id="btnThemeToggle"
                     aria-label="<?= $themeMode === 'light' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro' ?>"

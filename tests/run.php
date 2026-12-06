@@ -105,11 +105,41 @@ $test('Helpers: contraste WCAG, tema, normalización de identificadores y valida
 
     $assert(normalizar_identificador('V-30123456') === '30123456', 'Normaliza prefijo V-');
     $assert(normalizar_identificador('e 12345678') === '12345678', 'Normaliza prefijo e');
+    $assert(normalizar_identificador('+58 414-1234567') === '04141234567', 'Normaliza teléfono internacional +58');
+    $assert(normalizar_identificador('0412-991-1223') === '04129911223', 'Normaliza teléfono local con guiones');
     $assert(mask_email('victor@ubv.edu.ve') === 'vi••••@ubv.edu.ve', 'Enmascara correo');
+    $assert(mask_phone('04141234567') === '0414••••567', 'Enmascara teléfono');
     $assert(trayecto_normalizado('2') === 'Trayecto II', 'Normaliza trayecto');
     $assert(turno_normalizado('manana') === 'Mañana', 'Normaliza turno');
     $assert(password_valida('Clave1') && !password_valida('sololetas'), 'Validador de contraseña');
     $assert(telefono_valido('04141234567') && !telefono_valido('02121234567'), 'Validador de teléfono móvil');
+
+    // Tipografía global, SMSService E.164/híbrido y QrCodeService nativo
+    $assert(AppSettings::isValidFont('merriweather') && !AppSettings::isValidFont('inexistente'), 'Catálogo de tipografías');
+    $hrefSingle = AppSettings::googleFontsHref('poppins', false);
+    $hrefAll = AppSettings::googleFontsHref('poppins', true);
+    $assert(str_contains($hrefSingle, 'Poppins') && str_contains($hrefSingle, 'JetBrains+Mono'), 'Google Fonts carga fuente activa + mono');
+    $assert(str_contains($hrefAll, 'Merriweather') && str_contains($hrefAll, 'Space+Grotesk'), 'Google Fonts catálogo completo');
+
+    $assert(SmsService::toE164('04141234567', '+58') === '+584141234567', 'Conversión E.164 Venezuela');
+    $capturedSms = [];
+    SmsService::setConfigOverride(['provider' => 'demo', 'country_code' => '+58']);
+    SmsService::setTransport(static function (array $cfg, string $e164, string $code, string $message) use (&$capturedSms): void {
+        $capturedSms[] = compact('e164', 'code', 'message');
+    });
+    try {
+        $res = SmsService::sendRecoveryCode('04141234567', 'Víctor', '654321');
+        $assert($res['mode'] === 'demo' && $res['demo_code'] === '654321', 'SmsService modo demo retorna código y metadata');
+        $assert(count($capturedSms) === 1 && $capturedSms[0]['e164'] === '+584141234567', 'SmsService invoca transporte con E.164');
+    } finally {
+        SmsService::setTransport(null);
+        SmsService::setConfigOverride(null);
+    }
+
+    $qrMatrix = QrCodeService::encodeMatrix('https://ubv-lab.vercel.app/');
+    $assert(count($qrMatrix) === 29 && count($qrMatrix[0]) === 29, 'QR para URL de 27 bytes usa Versión 3 (29x29)');
+    $qrSvg = QrCodeService::renderSvg('https://ubv-lab.vercel.app/', 240);
+    $assert(str_starts_with($qrSvg, '<svg ') && str_contains($qrSvg, 'viewBox="0 0 37 37"'), 'SVG QR válido con quiet zone de 4 módulos');
 });
 
 /* ------------------------------------------------------------
@@ -192,8 +222,29 @@ $test('AuthService + MailerService: login, bloqueo, recuperación OTP con adapta
         // Restablecer clave y autenticar
         AuthService::restablecerClaveRecuperacion('Desbloqueo9', 'Desbloqueo9');
         $hydrated = AuthService::authenticate('V-' . $tempCedula, 'Desbloqueo9');
-        $assert((int) $hydrated['id'] === $tempUserId, 'Login exitoso tras recuperación OTP');
+        $assert((int) $hydrated['id'] === $tempUserId, 'Login exitoso tras recuperación OTP por correo');
         AuthService::destroySession(false);
+
+        // Recuperación por código SMS buscando directamente por teléfono (+58)
+        SmsService::setConfigOverride(['provider' => 'demo', 'country_code' => '+58']);
+        try {
+            $smsFlow = AuthService::iniciarRecuperacion('+58 412-9911223');
+            $assert($smsFlow['metodo'] === 'telefono', 'Buscar por teléfono debe preseleccionar método SMS');
+            $delivery = AuthService::enviarCodigoTelefono();
+            $assert(!empty($delivery['demo_code']) && codigo_verificacion_valido((string) $delivery['demo_code']), 'enviarCodigoTelefono genera OTP de 6 dígitos');
+            $assertThrows(InvalidArgumentException::class, static fn () => AuthService::enviarCodigoTelefono(), 'Espere');
+
+            $wrongSms = $delivery['demo_code'] === '000000' ? '111111' : '000000';
+            $assertThrows(InvalidArgumentException::class, static fn () => AuthService::verificarCodigoTelefono($wrongSms), 'incorrecto');
+            AuthService::verificarCodigoTelefono((string) $delivery['demo_code']);
+            $assert(AuthService::estadoRecuperacion()['step'] === 3, 'Paso 3 alcanzado tras verificar OTP SMS');
+            AuthService::restablecerClaveRecuperacion('SmsClave9', 'SmsClave9');
+            $hydratedSms = AuthService::authenticate($tempCedula, 'SmsClave9');
+            $assert((int) $hydratedSms['id'] === $tempUserId, 'Login exitoso tras recuperación OTP SMS');
+            AuthService::destroySession(false);
+        } finally {
+            SmsService::setConfigOverride(null);
+        }
         $assert($_SESSION === [], 'destroySession limpia $_SESSION');
     } finally {
         MailerService::setTransport(null);

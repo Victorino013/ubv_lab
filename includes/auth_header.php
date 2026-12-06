@@ -9,9 +9,12 @@ $authColor = DEFAULT_THEME_COLOR;
 $authRgb = color_a_rgb($authColor);
 $authOnPrimary = color_contraste_texto($authColor);
 $themeMode = theme_mode();
+$fontSpec = AppSettings::fontSpec();
+$fontKey = (string) $fontSpec['key'];
+$fontGoogleHref = AppSettings::googleFontsHref($fontKey, false);
 ?>
 <!doctype html>
-<html lang="es" data-theme="<?= e($themeMode) ?>">
+<html lang="es" data-theme="<?= e($themeMode) ?>" data-font="<?= e($fontKey) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,7 +22,7 @@ $themeMode = theme_mode();
     <title><?= e($authTitle) ?> — <?= e(APP_NAME) ?></title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link id="ubvGoogleFontsLink" href="<?= e($fontGoogleHref) ?>" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendor/bootstrap/bootstrap.min.css">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
     <link rel="stylesheet" href="assets/css/app.css?v=<?= e(APP_ASSET_VERSION) ?>">
@@ -28,6 +31,9 @@ $themeMode = theme_mode();
             --primary-color: <?= e($authColor) ?>;
             --primary-rgb: <?= e($authRgb) ?>;
             --on-primary: <?= e($authOnPrimary) ?>;
+            --font-ui: <?= $fontSpec['css_stack'] ?>;
+            --bs-body-font-family: var(--font-ui);
+            --bs-font-sans-serif: var(--font-ui);
         }
     </style>
 </head>

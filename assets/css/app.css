@@ -108,6 +108,8 @@
     /* Sobrescritura de tokens Bootstrap */
     --bs-body-bg: var(--app-bg);
     --bs-body-color: var(--ink);
+    --bs-body-font-family: var(--font-ui);
+    --bs-font-sans-serif: var(--font-ui);
     --bs-border-color: var(--surface-border);
     --bs-secondary-color: var(--muted);
 }
@@ -212,6 +214,16 @@ body {
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea,
+.btn,
+.form-control,
+.form-select {
+    font-family: var(--font-ui);
 }
 
 a {
@@ -2347,7 +2359,7 @@ select option {
 }
 
 .auth-card-recovery {
-    max-width: 460px;
+    max-width: 500px;
 }
 
 .auth-heading {
@@ -2512,25 +2524,103 @@ select option {
     margin-bottom: 1.05rem;
 }
 
+.recovery-methods.recovery-methods-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .recovery-methods form {
     margin: 0;
 }
 
 .recovery-method-btn {
     width: 100%;
+    height: 100%;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: .45rem;
-    padding: .56rem .7rem;
+    gap: .4rem;
+    padding: .56rem .55rem;
     border-radius: var(--radius);
     background: var(--surface-soft);
     border: 1px solid var(--surface-border);
     color: var(--muted);
-    font-size: .79rem;
+    font-size: .77rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+
+.sms-demo-card {
+    background: var(--surface-soft);
+    border: 1px dashed var(--primary-border);
+    border-radius: var(--radius);
+    padding: .85rem 1rem;
+    margin-bottom: 1rem;
+}
+
+.sms-demo-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-bottom: .45rem;
+    font-size: .72rem;
+    font-weight: 700;
+    color: var(--primary-ink);
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+
+.sms-demo-body {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    flex-wrap: wrap;
+}
+
+.sms-demo-code {
+    font-family: var(--font-mono);
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: .24em;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-sm);
+    padding: .25rem .65rem;
+}
+
+.auth-qr-bar {
+    margin-top: .95rem;
+    text-align: center;
+}
+
+.auth-qr-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    padding: .45rem .85rem;
+    border-radius: var(--radius);
+    background: var(--surface-soft);
+    border: 1px solid var(--surface-border);
+    color: var(--ink-secondary);
+    font-size: .78rem;
     font-weight: 600;
     cursor: pointer;
     transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+}
+
+.auth-qr-trigger:hover {
+    color: var(--ink);
+    background: var(--surface-elevated);
+    border-color: var(--primary-border);
+}
+
+.auth-qr-trigger i {
+    color: var(--primary-ink);
 }
 
 .recovery-method-btn:hover {
@@ -3428,6 +3518,146 @@ body.ui-compact .table-footer {
 }
 
 /* ============================================================
+   SELECTOR DE TIPOGRAFÍA GLOBAL Y ACCESO QR
+   ============================================================ */
+
+.font-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .65rem;
+}
+
+.font-option-form {
+    margin: 0;
+}
+
+.font-card {
+    width: 100%;
+    height: 100%;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: .28rem;
+    padding: .78rem .9rem;
+    border-radius: var(--radius);
+    background: var(--surface-soft);
+    border: 1px solid var(--surface-border);
+    color: var(--ink);
+    cursor: pointer;
+    transition: border-color .14s ease, background-color .14s ease, box-shadow .14s ease;
+}
+
+.font-card:hover {
+    background: var(--surface-elevated);
+    border-color: var(--surface-border-hover);
+}
+
+.font-card.active {
+    background: var(--primary-tint);
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 1px var(--primary-border);
+}
+
+.font-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    width: 100%;
+}
+
+.font-card-name {
+    font-size: .84rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.font-card-sample {
+    font-size: 1.12rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--ink);
+    letter-spacing: -.01em;
+}
+
+.font-card-desc {
+    font-size: .72rem;
+    color: var(--muted);
+    line-height: 1.35;
+}
+
+.qr-layout-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.qr-stage-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: .85rem;
+}
+
+.qr-frame {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    border-radius: var(--radius-outer);
+    background: #ffffff;
+    border: 1px solid var(--surface-border);
+    box-shadow: var(--shadow-card);
+}
+
+.qr-frame svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+.qr-url-box {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .55rem .8rem;
+    background: var(--surface-soft);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius);
+    font-family: var(--font-mono);
+    font-size: .78rem;
+    color: var(--ink);
+    word-break: break-all;
+}
+
+.qr-url-box i {
+    color: var(--primary-ink);
+    flex-shrink: 0;
+}
+
+.qr-poster-print {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    .qr-layout-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .font-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .recovery-methods.recovery-methods-3 {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ============================================================
    ESTILOS DE IMPRESIÓN INSTITUCIONAL (@media print)
    ============================================================ */
 
@@ -3605,5 +3835,54 @@ body.ui-compact .table-footer {
 
     .table-footer strong {
         color: #0f172a !important;
+    }
+
+    /* Impresión exclusiva del cartel de Código QR */
+    body.printing-qr-poster .app-shell > .app-content > *:not(.qr-poster-print),
+    body.printing-qr-poster .auth-shell,
+    body.printing-qr-poster .auth-theme-toggle {
+        display: none !important;
+    }
+
+    body.printing-qr-poster .qr-poster-print {
+        display: flex !important;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 20mm 12mm;
+        border: 2px solid #0f172a;
+        border-radius: 12px;
+        max-width: 155mm;
+        margin: 8mm auto;
+        background: #ffffff !important;
+        color: #0f172a !important;
+    }
+
+    body.printing-qr-poster .qr-poster-print h1 {
+        font-size: 22pt !important;
+        margin: 0 0 6pt !important;
+        color: #0f172a !important;
+    }
+
+    body.printing-qr-poster .qr-poster-print p {
+        font-size: 11pt !important;
+        color: #334155 !important;
+        margin: 0 0 12pt !important;
+    }
+
+    body.printing-qr-poster .qr-poster-print .qr-frame {
+        border: 2px solid #cbd5e1 !important;
+        box-shadow: none !important;
+        padding: 12px !important;
+        margin: 6pt 0 12pt !important;
+    }
+
+    body.printing-qr-poster .qr-poster-print .qr-poster-url {
+        font-family: var(--font-mono) !important;
+        font-size: 10pt !important;
+        color: #0f172a !important;
+        font-weight: 700 !important;
+        word-break: break-all;
     }
 }

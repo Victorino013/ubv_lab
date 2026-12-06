@@ -41,6 +41,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 flash('success', 'Código verificado correctamente. Ingrese su nueva contraseña.');
                 redirect('recuperar.php');
 
+            case 'enviar_codigo_telefono':
+                $delivery = AuthService::enviarCodigoTelefono();
+                if (($delivery['mode'] ?? 'demo') === 'demo') {
+                    flash('info', 'Código SMS generado para ' . ($delivery['masked_phone'] ?? '') . ' (Modo demostración).');
+                } else {
+                    flash('success', 'Código SMS de 6 dígitos enviado a ' . ($delivery['masked_phone'] ?? '') . '. Revise sus mensajes.');
+                }
+                redirect('recuperar.php');
+
+            case 'verificar_codigo_telefono':
+                AuthService::verificarCodigoTelefono((string) ($_POST['codigo_telefono'] ?? ''));
+                flash('success', 'Código telefónico verificado correctamente. Ingrese su nueva contraseña.');
+                redirect('recuperar.php');
+
             case 'verificar_pregunta':
                 AuthService::verificarPreguntaRecuperacion((string) ($_POST['respuesta'] ?? ''));
                 flash('success', 'Identidad verificada. Ingrese su nueva contraseña.');
@@ -80,12 +94,21 @@ try {
         'step' => 1,
         'has_question' => false,
         'has_email' => false,
+        'has_phone' => false,
+        'available_methods' => [],
         'active_method' => 'pregunta',
         'code_expires_in' => 0,
         'code_active' => false,
         'resend_wait' => 0,
         'smtp_ready' => false,
         'masked_email' => '',
+        'masked_phone' => '',
+        'sms_code_expires_in' => 0,
+        'sms_code_active' => false,
+        'sms_resend_wait' => 0,
+        'sms_mode' => 'demo',
+        'sms_provider_label' => 'Modo Demostración',
+        'sms_demo_code' => null,
     ];
 }
 
@@ -94,12 +117,25 @@ $account = $state['account'];
 $step = (int) $state['step'];
 $hasQuestion = (bool) $state['has_question'];
 $hasEmail = (bool) $state['has_email'];
+$hasPhone = (bool) ($state['has_phone'] ?? false);
+$availableMethods = is_array($state['available_methods'] ?? null) ? $state['available_methods'] : [];
 $activeMethod = (string) $state['active_method'];
 $codeExpiresIn = (int) $state['code_expires_in'];
 $codeActive = (bool) $state['code_active'];
 $resendWait = (int) $state['resend_wait'];
 $smtpReady = (bool) $state['smtp_ready'];
 $maskedEmail = (string) $state['masked_email'];
+$maskedPhone = (string) ($state['masked_phone'] ?? '');
+$smsCodeExpiresIn = (int) ($state['sms_code_expires_in'] ?? 0);
+$smsCodeActive = (bool) ($state['sms_code_active'] ?? false);
+$smsResendWait = (int) ($state['sms_resend_wait'] ?? 0);
+$smsMode = (string) ($state['sms_mode'] ?? 'demo');
+$smsProviderLabel = (string) ($state['sms_provider_label'] ?? 'Modo Demostración');
+$smsDemoCode = $state['sms_demo_code'] ?? null;
+
+$activeOtpCountdown = ($step === 2 && $activeMethod === 'codigo' && $codeActive)
+    || ($step === 2 && $activeMethod === 'telefono' && $smsCodeActive);
+$resendDefaultText = $activeMethod === 'telefono' ? 'Reenviar código SMS' : 'Reenviar código al correo';
 
 if ($error !== '') {
     flash('danger', $error);
@@ -124,14 +160,14 @@ require __DIR__ . '/includes/auth_header.php';
         <input type="hidden" name="accion" value="buscar">
 
         <div class="mb-3">
-            <label class="form-label" for="identificador">Cédula o correo registrado</label>
+            <label class="form-label" for="identificador">Cédula, correo o teléfono registrado</label>
             <div class="input-with-icon">
                 <i class="bi bi-person-vcard" aria-hidden="true"></i>
                 <input class="form-control" type="text" id="identificador" name="identificador" required
                        value="<?= e($identifierInput) ?>" minlength="6" maxlength="100"
-                       placeholder="Ej. 12345678 o correo@ubv.edu.ve" autofocus>
+                       placeholder="Ej. 12345678, correo@ubv.edu.ve o 04141234567" autofocus>
             </div>
-            <div class="form-text">Podrá verificar su identidad mediante pregunta de seguridad o código enviado a su correo.</div>
+            <div class="form-text">Podrá verificar su identidad mediante pregunta secreta, código al correo o código SMS a su teléfono.</div>
         </div>
 
         <button class="btn btn-primary w-100" type="submit">
@@ -152,7 +188,11 @@ require __DIR__ . '/includes/auth_header.php';
             <span class="account-icon"><i class="bi bi-person-check" aria-hidden="true"></i></span>
             <div>
                 <strong><?= e($account['nombre'] . ' ' . $account['apellido']) ?></strong>
-                <small><?= e($account['cedula']) ?><?= $maskedEmail !== '' ? ' · ' . e($maskedEmail) : '' ?></small>
+                <small>
+                    <?= e($account['cedula']) ?>
+                    <?= $maskedEmail !== '' ? ' · ' . e($maskedEmail) : '' ?>
+                    <?= $maskedPhone !== '' ? ' · ' . e($maskedPhone) : '' ?>
+                </small>
             </div>
         </div>
         <form method="post" action="recuperar.php">
@@ -200,26 +240,43 @@ require __DIR__ . '/includes/auth_header.php';
 
     <?php else: ?>
         <!-- PASO 2: Selector de método de verificación -->
-        <?php if ($hasQuestion && $hasEmail): ?>
-            <div class="recovery-methods" role="tablist" aria-label="Método de verificación">
-                <form method="post" action="recuperar.php">
-                    <?= csrf_field() ?>
-                    <input type="hidden" name="accion" value="cambiar_metodo">
-                    <input type="hidden" name="metodo" value="pregunta">
-                    <button type="submit" class="recovery-method-btn<?= $activeMethod === 'pregunta' ? ' active' : '' ?>">
-                        <i class="bi bi-patch-question-fill" aria-hidden="true"></i>
-                        <span>Pregunta secreta</span>
-                    </button>
-                </form>
-                <form method="post" action="recuperar.php">
-                    <?= csrf_field() ?>
-                    <input type="hidden" name="accion" value="cambiar_metodo">
-                    <input type="hidden" name="metodo" value="codigo">
-                    <button type="submit" class="recovery-method-btn<?= $activeMethod === 'codigo' ? ' active' : '' ?>">
-                        <i class="bi bi-envelope-check-fill" aria-hidden="true"></i>
-                        <span>Código al correo</span>
-                    </button>
-                </form>
+        <?php if (count($availableMethods) >= 2): ?>
+            <div class="recovery-methods<?= count($availableMethods) === 3 ? ' recovery-methods-3' : '' ?>" role="tablist" aria-label="Método de verificación">
+                <?php if ($hasQuestion): ?>
+                    <form method="post" action="recuperar.php">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="accion" value="cambiar_metodo">
+                        <input type="hidden" name="metodo" value="pregunta">
+                        <button type="submit" class="recovery-method-btn<?= $activeMethod === 'pregunta' ? ' active' : '' ?>">
+                            <i class="bi bi-patch-question-fill" aria-hidden="true"></i>
+                            <span>Pregunta</span>
+                        </button>
+                    </form>
+                <?php endif; ?>
+
+                <?php if ($hasEmail): ?>
+                    <form method="post" action="recuperar.php">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="accion" value="cambiar_metodo">
+                        <input type="hidden" name="metodo" value="codigo">
+                        <button type="submit" class="recovery-method-btn<?= $activeMethod === 'codigo' ? ' active' : '' ?>">
+                            <i class="bi bi-envelope-check-fill" aria-hidden="true"></i>
+                            <span>Correo</span>
+                        </button>
+                    </form>
+                <?php endif; ?>
+
+                <?php if ($hasPhone): ?>
+                    <form method="post" action="recuperar.php">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="accion" value="cambiar_metodo">
+                        <input type="hidden" name="metodo" value="telefono">
+                        <button type="submit" class="recovery-method-btn<?= $activeMethod === 'telefono' ? ' active' : '' ?>">
+                            <i class="bi bi-phone-vibrate-fill" aria-hidden="true"></i>
+                            <span>Teléfono SMS</span>
+                        </button>
+                    </form>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
 
@@ -243,7 +300,7 @@ require __DIR__ . '/includes/auth_header.php';
                 <div class="app-alert alert-warning mb-3" role="alert">
                     <div class="app-alert-content">
                         <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-                        <span>El servidor de correo SMTP aún no está configurado por el administrador. Configure SMTP en <strong>Configuración → Sesión y sistema</strong> o utilice la pregunta secreta.</span>
+                        <span>El servidor de correo SMTP aún no está configurado por el administrador. Configure SMTP en <strong>Configuración → Sesión y sistema</strong> o utilice pregunta secreta o código SMS.</span>
                     </div>
                 </div>
             <?php endif; ?>
@@ -290,6 +347,91 @@ require __DIR__ . '/includes/auth_header.php';
                 </form>
             <?php endif; ?>
 
+        <?php elseif ($activeMethod === 'telefono'): ?>
+            <!-- MÉTODO C: Código OTP de 6 dígitos al número telefónico (SMS) -->
+            <div class="security-question">
+                <i class="bi bi-phone-vibrate-fill" aria-hidden="true"></i>
+                <div>
+                    <div>Código SMS al teléfono <strong><?= e($maskedPhone) ?></strong></div>
+                    <small class="text-muted d-block">
+                        <?php if ($smsCodeActive): ?>
+                            Vigente durante <strong id="otpExpireClock" data-seconds="<?= $smsCodeExpiresIn ?>"><?= sprintf('%02d:%02d', intdiv($smsCodeExpiresIn, 60), $smsCodeExpiresIn % 60) ?></strong> · <?= e($smsProviderLabel) ?>
+                        <?php else: ?>
+                            Enviaremos un código SMS de 6 dígitos válido por <?= (int) ceil(RECOVERY_CODE_TTL / 60) ?> minutos · <?= e($smsProviderLabel) ?>.
+                        <?php endif; ?>
+                    </small>
+                </div>
+            </div>
+
+            <?php if ($smsCodeActive && $smsMode === 'demo' && is_string($smsDemoCode) && $smsDemoCode !== ''): ?>
+                <div class="sms-demo-card" role="status" aria-live="polite">
+                    <div class="sms-demo-head">
+                        <span><i class="bi bi-chat-left-dots-fill me-1" aria-hidden="true"></i> SMS recibido · Modo demostración</span>
+                        <span><?= e($maskedPhone) ?></span>
+                    </div>
+                    <div class="sms-demo-body">
+                        <span class="sms-demo-code" id="smsDemoCodeValue"><?= e($smsDemoCode) ?></span>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-light" data-copy-text="<?= e($smsDemoCode) ?>" data-copy-message="Código SMS copiado.">
+                                <i class="bi bi-clipboard me-1" aria-hidden="true"></i> Copiar
+                            </button>
+                            <button type="button" class="btn btn-sm btn-primary" id="btnAutofillSms" data-sms-code="<?= e($smsDemoCode) ?>">
+                                <i class="bi bi-input-cursor-text me-1" aria-hidden="true"></i> Usar
+                            </button>
+                        </div>
+                    </div>
+                    <div class="form-text mt-2 mb-0">
+                        Para enviar SMS reales a líneas celulares, el administrador puede activar <strong>Twilio</strong> o una pasarela <strong>Webhook</strong> en Configuración → Sesión y sistema.
+                    </div>
+                </div>
+            <?php endif; ?>
+
+            <?php if (!$smsCodeActive): ?>
+                <form method="post" action="recuperar.php" class="auth-form">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="accion" value="enviar_codigo_telefono">
+
+                    <button class="btn btn-primary w-100" type="submit">
+                        <i class="bi bi-chat-square-text-fill me-1" aria-hidden="true"></i>
+                        Enviar código SMS al teléfono
+                    </button>
+                </form>
+            <?php else: ?>
+                <form method="post" action="recuperar.php" class="auth-form mb-3">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="accion" value="verificar_codigo_telefono">
+
+                    <div class="mb-3">
+                        <label class="form-label" for="codigo_telefono">Código SMS de 6 dígitos</label>
+                        <input class="form-control otp-input" type="text" id="codigo_telefono" name="codigo_telefono" required
+                               minlength="6" maxlength="6" pattern="[0-9]{6}" inputmode="numeric"
+                               autocomplete="one-time-code" placeholder="000000" autofocus>
+                        <div class="form-text">
+                            <?= $smsMode === 'demo'
+                                ? 'Ingrese el código de 6 dígitos mostrado en la vista previa SMS.'
+                                : 'Revise los mensajes SMS recibidos en su teléfono móvil.' ?>
+                        </div>
+                    </div>
+
+                    <button class="btn btn-primary w-100" type="submit">
+                        <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
+                        Verificar código SMS
+                    </button>
+                </form>
+
+                <form method="post" action="recuperar.php" class="text-center">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="accion" value="enviar_codigo_telefono">
+                    <button class="btn btn-light btn-sm w-100" type="submit" id="btnResendCode"
+                            data-cooldown="<?= $smsResendWait ?>"<?= $smsResendWait > 0 ? ' disabled' : '' ?>>
+                        <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+                        <span id="resendCodeLabel">
+                            <?= $smsResendWait > 0 ? "Reenviar código ({$smsResendWait}s)" : 'Reenviar código SMS' ?>
+                        </span>
+                    </button>
+                </form>
+            <?php endif; ?>
+
         <?php else: ?>
             <!-- MÉTODO A: Pregunta de seguridad -->
             <div class="security-question">
@@ -330,7 +472,7 @@ require __DIR__ . '/includes/auth_header.php';
 
 <?php endif; ?>
 
-<?php if ($step === 2 && $activeMethod === 'codigo' && $codeActive): ?>
+<?php if ($activeOtpCountdown): ?>
 <script>
 (() => {
     'use strict';
@@ -351,6 +493,7 @@ require __DIR__ . '/includes/auth_header.php';
 
     const resendBtn = document.getElementById('btnResendCode');
     const resendLabel = document.getElementById('resendCodeLabel');
+    const defaultLabel = <?= json_encode($resendDefaultText, JSON_UNESCAPED_UNICODE) ?>;
     if (resendBtn && resendLabel) {
         let wait = Number.parseInt(resendBtn.dataset.cooldown || '0', 10);
         if (wait > 0) {
@@ -358,7 +501,7 @@ require __DIR__ . '/includes/auth_header.php';
                 wait = Math.max(0, wait - 1);
                 if (wait <= 0) {
                     resendBtn.disabled = false;
-                    resendLabel.textContent = 'Reenviar código al correo';
+                    resendLabel.textContent = defaultLabel;
                     window.clearInterval(cdTimer);
                 } else {
                     resendLabel.textContent = `Reenviar código (${wait}s)`;
@@ -366,6 +509,16 @@ require __DIR__ . '/includes/auth_header.php';
             }, 1000);
         }
     }
+
+    const autofillBtn = document.getElementById('btnAutofillSms');
+    const smsInput = document.getElementById('codigo_telefono');
+    autofillBtn?.addEventListener('click', () => {
+        const code = autofillBtn.getAttribute('data-sms-code') || '';
+        if (smsInput && code) {
+            smsInput.value = code;
+            smsInput.focus();
+        }
+    });
 })();
 </script>
 <?php endif; ?>

@@ -15,27 +15,55 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 csrf_guard('configuracion.php');
 
 $action = (string) ($_POST['accion'] ?? '');
-$color = strtolower(limpiar_texto($_POST['color'] ?? '', 7));
 $userId = (int) usuario_id();
 
-if ($action !== 'guardar_color' || !color_valido($color)) {
+try {
+    if ($action === 'guardar_color') {
+        $color = strtolower(limpiar_texto($_POST['color'] ?? '', 7));
+        if (!color_valido($color)) {
+            json_response([
+                'ok' => false,
+                'mensaje' => 'Seleccione un color válido.',
+            ], 422);
+        }
+
+        $userService = new UserService();
+        $savedColor = $userService->actualizarColor($userId, $color);
+
+        AuthService::refreshSession($userId);
+
+        json_response([
+            'ok' => true,
+            'color' => $savedColor,
+            'mensaje' => 'Color guardado en MySQL y PostgreSQL.',
+        ]);
+    }
+
+    if ($action === 'guardar_fuente') {
+        $fontKey = trim((string) ($_POST['fuente'] ?? ''));
+        if (!AppSettings::isValidFont($fontKey)) {
+            json_response([
+                'ok' => false,
+                'mensaje' => 'Seleccione una tipografía válida.',
+            ], 422);
+        }
+
+        $spec = AppSettings::setFont($fontKey);
+
+        json_response([
+            'ok' => true,
+            'fuente' => $spec['key'],
+            'label' => $spec['label'],
+            'css_stack' => $spec['css_stack'],
+            'google_href' => AppSettings::googleFontsHref($spec['key'], true),
+            'mensaje' => 'Tipografía "' . $spec['label'] . '" aplicada a todo el sistema (incluyendo Login, Registro y Recuperar).',
+        ]);
+    }
+
     json_response([
         'ok' => false,
-        'mensaje' => 'Seleccione un color válido.',
+        'mensaje' => 'Acción de preferencia no reconocida.',
     ], 422);
-}
-
-try {
-    $userService = new UserService();
-    $savedColor = $userService->actualizarColor($userId, $color);
-
-    AuthService::refreshSession($userId);
-
-    json_response([
-        'ok' => true,
-        'color' => $savedColor,
-        'mensaje' => 'Color guardado en MySQL y PostgreSQL.',
-    ]);
 } catch (InvalidArgumentException $validationError) {
     json_response([
         'ok' => false,
@@ -46,6 +74,6 @@ try {
 
     json_response([
         'ok' => false,
-        'mensaje' => 'No fue posible guardar el color.',
+        'mensaje' => 'No fue posible guardar la preferencia.',
     ], 500);
 }

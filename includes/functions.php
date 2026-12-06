@@ -439,6 +439,15 @@ function normalizar_identificador(string $value): string
         return $matches[1];
     }
 
+    // Normalizar teléfono venezolano con guiones, espacios o prefijo +58 (ej. +58 414-1234567 -> 04141234567)
+    $digitsOnly = preg_replace('/[\s\-().]+/', '', $clean) ?? $clean;
+    if (preg_match('/^\+?58(412|414|424|416|426)([0-9]{7})$/', $digitsOnly, $phoneMatches) === 1) {
+        return '0' . $phoneMatches[1] . $phoneMatches[2];
+    }
+    if (preg_match('/^(0412|0414|0424|0416|0426)([0-9]{7})$/', $digitsOnly) === 1) {
+        return $digitsOnly;
+    }
+
     return $clean;
 }
 
@@ -453,6 +462,20 @@ function mask_email(?string $email): string
     $visible = mb_substr($local, 0, 2, 'UTF-8');
 
     return $visible . str_repeat('•', max(3, mb_strlen($local, 'UTF-8') - 2)) . '@' . $domain;
+}
+
+function mask_phone(?string $phone): string
+{
+    $digits = preg_replace('/[^0-9]/', '', trim((string) $phone)) ?? '';
+    if (strlen($digits) < 7) {
+        return '';
+    }
+
+    $prefix = substr($digits, 0, 4);
+    $suffix = substr($digits, -3);
+    $hidden = max(3, strlen($digits) - 7);
+
+    return $prefix . str_repeat('•', $hidden) . $suffix;
 }
 
 function codigo_verificacion_valido(string $code): bool
