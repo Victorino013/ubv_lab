@@ -80,8 +80,8 @@ require __DIR__ . '/includes/header.php';
         </div>
     </div>
 
-    <div class="filter-panel d-flex flex-wrap align-items-end justify-content-between gap-3 no-print">
-        <div class="d-flex flex-wrap align-items-end gap-3">
+    <div class="filter-panel report-filter-bar d-flex flex-wrap align-items-end justify-content-between gap-3 no-print">
+        <div class="report-filter-inputs d-flex flex-wrap align-items-end gap-3">
             <div class="local-search">
                 <label class="form-label" for="buscarReporte">Buscar reporte</label>
                 <div class="search-wrap">

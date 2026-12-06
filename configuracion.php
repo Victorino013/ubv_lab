@@ -327,6 +327,7 @@ require __DIR__ . '/includes/header.php';
              data-current-color="<?= e($savedColor) ?>"
              data-current-font="<?= e($savedFontKey) ?>"
              data-save-url="api/preferencias.php">
+            <div class="settings-stack">
             <section class="settings-card">
                 <h2 class="settings-title"><i class="bi bi-circle-half" aria-hidden="true"></i> Tema visual</h2>
                 <p class="settings-description">Elige entre interfaz clara para aulas iluminadas o modo oscuro para jornadas nocturnas.</p>
@@ -367,7 +368,7 @@ require __DIR__ . '/includes/header.php';
                     <?php endforeach; ?>
                 </div>
 
-                <form class="custom-color-row mb-4" id="colorForm" method="post" action="configuracion.php">
+                <form class="custom-color-row" id="colorForm" method="post" action="configuracion.php">
                     <?= csrf_field() ?>
                     <input type="hidden" name="accion" value="guardar_color">
 
@@ -383,13 +384,13 @@ require __DIR__ . '/includes/header.php';
                     </div>
 
                     <button class="btn btn-primary" type="submit" id="saveColorBtn">
-                        <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>
+                        <i class="bi bi-check2-circle" aria-hidden="true"></i>
                         Aplicar
                     </button>
                 </form>
+            </section>
 
-                <div class="settings-divider"></div>
-
+            <section class="settings-card">
                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
                     <h2 class="settings-title mb-0"><i class="bi bi-fonts" aria-hidden="true"></i> Tipografía Linux del sistema</h2>
                     <span class="code-chip" id="activeFontBadge"><?= e($currentFontSpec['label']) ?></span>
@@ -398,7 +399,7 @@ require __DIR__ . '/includes/header.php';
                     Fuentes exclusivas del ecosistema Linux (Ubuntu, GNOME, Fedora, LibreOffice y Terminal) con ajuste óptico automático. Se aplica a toda la plataforma, incluyendo <strong>Iniciar sesión</strong>, <strong>Registro</strong> y <strong>Recuperar contraseña</strong>.
                 </p>
 
-                <div class="font-grid mb-4" role="group" aria-label="Selector de tipografía Linux">
+                <div class="font-grid" role="group" aria-label="Selector de tipografía Linux">
                     <?php foreach (FUENTES_SISTEMA as $fKey => $fMeta): ?>
                         <?php $isCurrentFont = ($fKey === $savedFontKey); ?>
                         <form class="font-option-form" method="post" action="configuracion.php"
@@ -427,8 +428,11 @@ require __DIR__ . '/includes/header.php';
                         </form>
                     <?php endforeach; ?>
                 </div>
+            </section>
 
-                <div class="settings-divider"></div>
+            <section class="settings-card">
+                <h2 class="settings-title"><i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i> Densidad y formato horario</h2>
+                <p class="settings-description">Personaliza el espaciado de las tablas y cómo se muestran las horas de las reservas.</p>
 
                 <form method="post" action="configuracion.php">
                     <?= csrf_field() ?>
@@ -496,10 +500,11 @@ require __DIR__ . '/includes/header.php';
                     </div>
 
                     <button class="btn btn-primary" type="submit">
-                        <i class="bi bi-check2-circle me-1" aria-hidden="true"></i> Guardar preferencias
+                        <i class="bi bi-check2-circle" aria-hidden="true"></i> Guardar preferencias
                     </button>
                 </form>
             </section>
+            </div>
 
             <!-- Simulador / Vista previa interactiva -->
             <aside class="preview-stage" aria-label="Vista previa del tema">
@@ -540,6 +545,7 @@ require __DIR__ . '/includes/header.php';
     <!-- 2. PESTAÑA: PERFIL PERSONAL -->
     <div class="tab-pane fade<?= $activeTab === 'perfil' ? ' show active' : '' ?>" id="panePerfil"
          role="tabpanel" aria-labelledby="tabPerfil" tabindex="0">
+        <div class="settings-narrow">
         <section class="settings-card">
             <h2 class="settings-title"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Datos personales y contacto</h2>
             <p class="settings-description">Información del titular de la cuenta en el sistema de laboratorios UBV.</p>
@@ -612,22 +618,24 @@ require __DIR__ . '/includes/header.php';
                     </div>
                 </div>
 
-                <div class="d-flex align-items-center justify-content-between pt-3 border-top">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 pt-3 border-top">
                     <span class="engine-note">
                         <i class="bi bi-calendar3" aria-hidden="true"></i> Registrado el <?= fecha_corta((string) ($userDb['creado_en'] ?? 'now')) ?>
                     </span>
                     <button class="btn btn-primary" type="submit">
-                        <i class="bi bi-check2-circle me-1" aria-hidden="true"></i> Guardar datos de perfil
+                        <i class="bi bi-check2-circle" aria-hidden="true"></i> Guardar datos de perfil
                     </button>
                 </div>
             </form>
         </section>
+        </div>
     </div>
 
     <!-- 3. PESTAÑA: SEGURIDAD Y ACCESO -->
     <div class="tab-pane fade<?= $activeTab === 'seguridad' ? ' show active' : '' ?>" id="paneSeguridad"
          role="tabpanel" aria-labelledby="tabSeguridad" tabindex="0">
-        <div class="row g-4">
+        <div class="settings-wide">
+        <div class="row g-3">
             <!-- Tarjeta 1: Cambio de Contraseña -->
             <div class="col-lg-6">
                 <section class="settings-card h-100">
@@ -703,17 +711,19 @@ require __DIR__ . '/includes/header.php';
                         </div>
 
                         <button class="btn btn-primary w-100" type="submit">
-                            <i class="bi bi-save me-1" aria-hidden="true"></i> Guardar pregunta secreta
+                            <i class="bi bi-save" aria-hidden="true"></i> Guardar pregunta secreta
                         </button>
                     </form>
                 </section>
             </div>
+        </div>
         </div>
     </div>
 
     <!-- 4. PESTAÑA: CÓDIGO QR -->
     <div class="tab-pane fade<?= $activeTab === 'qr' ? ' show active' : '' ?>" id="paneQr"
          role="tabpanel" aria-labelledby="tabQr" tabindex="0">
+        <div class="settings-narrow">
         <section class="settings-card">
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
                 <h2 class="settings-title mb-0"><i class="bi bi-qr-code-scan text-primary" aria-hidden="true"></i> Código QR de acceso al sistema</h2>
@@ -789,14 +799,16 @@ require __DIR__ . '/includes/header.php';
                 </div>
             </div>
         </section>
+        </div>
     </div>
 
     <!-- 5. PESTAÑA: SESIÓN Y SISTEMA -->
     <div class="tab-pane fade<?= $activeTab === 'sistema' ? ' show active' : '' ?>" id="paneSistema"
          role="tabpanel" aria-labelledby="tabSistema" tabindex="0">
-        <div class="row g-4">
-            <div class="<?= $canSeeInfra ? 'col-lg-5' : 'col-lg-7 mx-auto' ?>">
-                <section class="settings-card h-100">
+        <div class="settings-wide">
+        <div class="row g-3 align-items-start">
+            <div class="<?= $canSeeInfra ? 'col-lg-5' : 'col-lg-7' ?>">
+                <section class="settings-card">
                     <h2 class="settings-title"><i class="bi bi-clock-history text-primary" aria-hidden="true"></i> Tiempo de inactividad</h2>
                     <p class="settings-description">Configure el lapso máximo de inactividad antes del cierre automático de sesión.</p>
 
@@ -806,8 +818,8 @@ require __DIR__ . '/includes/header.php';
 
                         <div class="p-3 bg-surface-soft border rounded">
                             <label class="form-label d-block mb-2" for="cfg_inactividad">Tiempo de inactividad permitido</label>
-                            <div class="d-flex align-items-center gap-2">
-                                <select class="form-select" id="cfg_inactividad" name="inactividad_segundos" required>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <select class="form-select flex-grow-1" style="min-width: 180px;" id="cfg_inactividad" name="inactividad_segundos" required>
                                     <?php foreach (OPCIONES_INACTIVIDAD as $sec => $label): ?>
                                         <option value="<?= (int) $sec ?>" <?= $currentInactivity === $sec ? 'selected' : '' ?>>
                                             <?= e($label) ?>
@@ -1270,6 +1282,7 @@ require __DIR__ . '/includes/header.php';
                 </section>
             </div>
             <?php endif; ?>
+        </div>
         </div>
     </div>
 </div>

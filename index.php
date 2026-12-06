@@ -533,7 +533,7 @@ $pctFuera = $equiposTotal > 0 ? round(($equiposFuera / $equiposTotal) * 100, 2) 
                 <form class="filter-panel" id="filtrosReserva" method="get" action="index.php" data-filter-form="1">
                     <input type="hidden" name="tab" value="reservas">
                     <input type="hidden" name="estado" id="filtroEstadoInput" value="<?= e($filters['estado'] ?? '') ?>">
-                    <div class="filter-grid"<?= RolePolicy::isEstudiante() ? ' style="grid-template-columns: repeat(4, minmax(0, 1fr)) auto;"' : '' ?>>
+                    <div class="filter-grid<?= RolePolicy::isEstudiante() ? ' filter-grid-student' : '' ?>">
                         <?php if (!RolePolicy::isEstudiante()): ?>
                         <div>
                             <label class="form-label" for="f_cedula">Cédula</label>
@@ -888,7 +888,7 @@ $pctFuera = $equiposTotal > 0 ? round(($equiposFuera / $equiposTotal) * 100, 2) 
                     <!-- Tarjeta Materias -->
                     <div class="col-lg-6">
                         <div class="card h-100">
-                            <div class="card-header py-3 d-flex align-items-center justify-content-between">
+                            <div class="card-header py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
                                 <div class="d-flex align-items-center gap-2">
                                     <i class="bi bi-book-half text-primary fs-5" aria-hidden="true"></i>
                                     <h2 class="h6 mb-0 fw-bold">Materias</h2>
@@ -971,7 +971,7 @@ $pctFuera = $equiposTotal > 0 ? round(($equiposFuera / $equiposTotal) * 100, 2) 
                     <!-- Tarjeta Secciones -->
                     <div class="col-lg-6">
                         <div class="card h-100">
-                            <div class="card-header py-3 d-flex align-items-center justify-content-between">
+                            <div class="card-header py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
                                 <div class="d-flex align-items-center gap-2">
                                     <i class="bi bi-people-fill text-success fs-5" aria-hidden="true"></i>
                                     <h2 class="h6 mb-0 fw-bold">Secciones</h2>
