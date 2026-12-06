@@ -43,7 +43,6 @@ final class AppSettings
         foreach (['mysql', 'postgres'] as $engine) {
             try {
                 $pdo = Database::connection($engine);
-                self::ensureTable($pdo, $engine);
 
                 if ($engine === 'postgres') {
                     $sql = 'INSERT INTO _app_settings (setting_key, setting_value, updated_at)
@@ -57,8 +56,17 @@ final class AppSettings
                             setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)';
                 }
 
-                $stmt = $pdo->prepare($sql);
-                $stmt->execute([$key, $value, $now]);
+                try {
+                    $stmt = $pdo->prepare($sql);
+                    $stmt->execute([$key, $value, $now]);
+                } catch (PDOException $missingErr) {
+                    if (!self::isMissingTableError($missingErr)) {
+                        throw $missingErr;
+                    }
+                    self::ensureTable($pdo, $engine);
+                    $stmt = $pdo->prepare($sql);
+                    $stmt->execute([$key, $value, $now]);
+                }
                 $savedAny = true;
             } catch (Throwable $error) {
                 registrar_error($error, 'AppSettings::set (' . $engine . ')');
@@ -73,6 +81,7 @@ final class AppSettings
             self::$cache = [];
         }
         self::$cache[$key] = $value;
+        self::syncSessionCache();
     }
 
     /**
@@ -88,9 +97,15 @@ final class AppSettings
         foreach (['mysql', 'postgres'] as $engine) {
             try {
                 $pdo = Database::connection($engine);
-                self::ensureTable($pdo, $engine);
-                $stmt = $pdo->prepare('DELETE FROM _app_settings WHERE setting_key = ?');
-                $stmt->execute([$key]);
+                try {
+                    $stmt = $pdo->prepare('DELETE FROM _app_settings WHERE setting_key = ?');
+                    $stmt->execute([$key]);
+                } catch (PDOException $missingErr) {
+                    if (!self::isMissingTableError($missingErr)) {
+                        throw $missingErr;
+                    }
+                    self::ensureTable($pdo, $engine);
+                }
             } catch (Throwable $error) {
                 registrar_error($error, 'AppSettings::delete (' . $engine . ')');
             }
@@ -99,14 +114,18 @@ final class AppSettings
         if (self::$cache !== null) {
             unset(self::$cache[$key]);
         }
+        self::syncSessionCache();
     }
 
     /**
-     * Limpia la caché en memoria (útil para pruebas automatizadas).
+     * Limpia la caché en memoria y en sesión (útil para pruebas automatizadas).
      */
     public static function clearCache(): void
     {
         self::$cache = null;
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            unset($_SESSION['_app_settings_cache']);
+        }
     }
 
     /* ============================================================
@@ -301,7 +320,8 @@ final class AppSettings
     }
 
     /**
-     * Carga todos los pares clave-valor de `_app_settings` con tolerancia a fallos de conexión.
+     * Carga todos los pares clave-valor de `_app_settings` con tolerancia a fallos de conexión,
+     * lectura optimista sin DDL por petición y caché corta en sesión.
      *
      * @return array<string, string>
      */
@@ -309,6 +329,16 @@ final class AppSettings
     {
         if (self::$cache !== null) {
             return self::$cache;
+        }
+
+        $canSessionCache = PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE;
+        if ($canSessionCache && isset($_SESSION['_app_settings_cache']['ts'], $_SESSION['_app_settings_cache']['data'])) {
+            $age = time() - (int) $_SESSION['_app_settings_cache']['ts'];
+            if ($age >= 0 && $age < 45 && is_array($_SESSION['_app_settings_cache']['data'])) {
+                self::$cache = $_SESSION['_app_settings_cache']['data'];
+
+                return self::$cache;
+            }
         }
 
         $preferred = 'mysql';
@@ -322,14 +352,23 @@ final class AppSettings
         foreach ($candidates as $engine) {
             try {
                 $pdo = Database::connection($engine);
-                self::ensureTable($pdo, $engine);
 
-                $rows = $pdo->query('SELECT setting_key, setting_value FROM _app_settings')->fetchAll(PDO::FETCH_ASSOC);
+                try {
+                    $rows = $pdo->query('SELECT setting_key, setting_value FROM _app_settings')->fetchAll(PDO::FETCH_ASSOC);
+                } catch (PDOException $missingErr) {
+                    if (!self::isMissingTableError($missingErr)) {
+                        throw $missingErr;
+                    }
+                    self::ensureTable($pdo, $engine);
+                    $rows = [];
+                }
+
                 $map = [];
                 foreach ($rows as $row) {
                     $map[(string) $row['setting_key']] = (string) $row['setting_value'];
                 }
                 self::$cache = $map;
+                self::syncSessionCache();
 
                 return self::$cache;
             } catch (Throwable) {
@@ -340,6 +379,36 @@ final class AppSettings
         self::$cache = [];
 
         return self::$cache;
+    }
+
+    private static function syncSessionCache(): void
+    {
+        if (PHP_SAPI === 'cli' || session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+
+        if (self::$cache === null) {
+            unset($_SESSION['_app_settings_cache']);
+            return;
+        }
+
+        $_SESSION['_app_settings_cache'] = [
+            'ts' => time(),
+            'data' => self::$cache,
+        ];
+    }
+
+    private static function isMissingTableError(PDOException $error): bool
+    {
+        $sqlState = (string) $error->getCode();
+        if (in_array($sqlState, ['42P01', '42S02'], true)) {
+            return true;
+        }
+
+        $msg = strtolower($error->getMessage());
+
+        return str_contains($msg, '_app_settings')
+            && (str_contains($msg, 'exist') || str_contains($msg, 'no such table') || str_contains($msg, 'undefined table'));
     }
 
     private static function ensureTable(PDO $pdo, string $engine): void

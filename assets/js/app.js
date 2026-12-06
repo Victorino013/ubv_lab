@@ -191,6 +191,119 @@
         document.body.classList.remove('printing-qr-poster');
     });
 
+    /* Barra de progreso superior y prefetch suave para navegación fluida */
+    let progressBar = null;
+    let progressTimer = null;
+    const prefetchedUrls = new Set();
+
+    const startNavProgress = () => {
+        if (!progressBar) {
+            progressBar = document.createElement('div');
+            progressBar.id = 'ubvNavProgress';
+            progressBar.className = 'nav-progress';
+            progressBar.setAttribute('aria-hidden', 'true');
+            document.body.appendChild(progressBar);
+        }
+        window.clearTimeout(progressTimer);
+        progressBar.classList.remove('is-done');
+        progressBar.classList.add('is-active');
+        progressTimer = window.setTimeout(() => {
+            progressBar?.classList.remove('is-active');
+        }, 12000);
+    };
+
+    const resetNavProgress = () => {
+        window.clearTimeout(progressTimer);
+        if (progressBar) {
+            progressBar.classList.remove('is-active', 'is-done');
+        }
+    };
+
+    window.addEventListener('pageshow', () => {
+        resetNavProgress();
+        document.querySelectorAll('form.js-submit-once button[type="submit"][disabled]').forEach((btn) => {
+            btn.disabled = false;
+            if (btn.dataset.originalHtml) {
+                btn.innerHTML = btn.dataset.originalHtml;
+                delete btn.dataset.originalHtml;
+            }
+        });
+    });
+
+    document.addEventListener('click', (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+            return;
+        }
+        const link = event.target.closest?.('a[href]');
+        if (!link) {
+            return;
+        }
+        if (link.hasAttribute('download') || link.target === '_blank' || link.dataset.bsToggle || link.hasAttribute('data-filter-status')) {
+            return;
+        }
+        const rawHref = (link.getAttribute('href') || '').trim();
+        if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:') || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:')) {
+            return;
+        }
+        if (rawHref.includes('exportar_reporte.php') || rawHref.includes('api/qr.php')) {
+            return;
+        }
+        try {
+            const targetUrl = new URL(link.href, window.location.href);
+            if (targetUrl.origin === window.location.origin && targetUrl.href !== window.location.href) {
+                startNavProgress();
+            }
+        } catch {
+            /* URL inválida */
+        }
+    });
+
+    document.addEventListener('submit', (event) => {
+        if (event.defaultPrevented) {
+            return;
+        }
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || form.hasAttribute('data-filter-form')) {
+            return;
+        }
+        if (form.classList.contains('color-swatch-form') || form.classList.contains('font-option-form') || form.id === 'colorForm') {
+            return;
+        }
+        if (form.checkValidity()) {
+            startNavProgress();
+        }
+    });
+
+    const canPrefetch = !navigator.connection?.saveData
+        && (!navigator.connection?.effectiveType || !navigator.connection.effectiveType.includes('2g'));
+
+    if (canPrefetch) {
+        document.querySelectorAll('.app-sidebar .sidebar-link, #reportTabs .entity-tab-btn').forEach((link) => {
+            const prefetchHandler = () => {
+                const rawHref = (link.getAttribute('href') || '').trim();
+                if (!rawHref || rawHref.includes('logout.php') || rawHref.includes('exportar_reporte.php')) {
+                    return;
+                }
+                try {
+                    const url = new URL(link.href, window.location.href);
+                    if (url.origin !== window.location.origin || url.href === window.location.href || prefetchedUrls.has(url.href)) {
+                        return;
+                    }
+                    prefetchedUrls.add(url.href);
+                    const hint = document.createElement('link');
+                    hint.rel = 'prefetch';
+                    hint.as = 'document';
+                    hint.href = url.href;
+                    document.head.appendChild(hint);
+                } catch {
+                    /* ignorar */
+                }
+            };
+            link.addEventListener('pointerenter', prefetchHandler, { passive: true, once: true });
+            link.addEventListener('focus', prefetchHandler, { passive: true, once: true });
+        });
+    }
+
     /* Sidebar móvil */
     const sidebarToggle = document.getElementById('sidebarToggle');
     const sidebarBackdrop = document.getElementById('sidebarBackdrop');
@@ -268,12 +381,13 @@
             const button = form.querySelector('button[type="submit"]');
             if (button && !button.disabled) {
                 button.disabled = true;
+                button.dataset.originalHtml = button.innerHTML;
+                const loadingText = button.getAttribute('data-loading-text') || 'Procesando…';
                 const label = button.querySelector('span');
                 if (label) {
-                    label.textContent = 'Guardando…';
+                    label.textContent = loadingText;
                 } else {
-                    button.dataset.originalHtml = button.innerHTML;
-                    button.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span>';
+                    button.innerHTML = `<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> ${loadingText}`;
                 }
             }
         });
@@ -705,8 +819,9 @@
                     return;
                 }
 
-                // Sincroniza reloj y sesión PHP juntos (máximo 1 ping cada 5s) para evitar desfases
-                if (Date.now() - lastPingAt >= 5000) {
+                // Sincroniza reloj y sesión PHP (máximo 1 ping cada 20s; 5s si está cerca de expirar)
+                const minPingInterval = remainingSeconds <= 45 ? 5000 : 20000;
+                if (Date.now() - lastPingAt >= minPingInterval) {
                     sendHeartbeat(false);
                 }
             }, { passive: true });

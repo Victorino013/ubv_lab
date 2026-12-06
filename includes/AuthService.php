@@ -652,6 +652,7 @@ final class AuthService
         $_SESSION['usuario'] = $hydrated;
         $_SESSION['id_rol'] = $hydrated['id_rol'];
         $_SESSION['nombre_rol'] = $hydrated['nombre_rol'];
+        $_SESSION['_session_refreshed_at'] = time();
 
         return $hydrated;
     }

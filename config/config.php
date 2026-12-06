@@ -27,7 +27,7 @@ if (!function_exists('app_env')) {
 define('APP_NAME', 'UBV Lab');
 define('APP_SUBTITLE', 'Laboratorio de Programación');
 define('APP_INSTITUTION', 'UBV Sede Zulia · PFG Informática');
-define('APP_ASSET_VERSION', '5.4.0');
+define('APP_ASSET_VERSION', '5.5.0');
 define('APP_ROOT', dirname(__DIR__));
 define('APP_PUBLIC_URL', rtrim(app_env(['APP_PUBLIC_URL', 'APP_URL'], ''), '/'));
 define(

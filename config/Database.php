@@ -98,7 +98,11 @@ final class Database
     public static function seleccionarEngine(string $engine): void
     {
         if (in_array($engine, ['mysql', 'postgres'], true)) {
+            $previous = $_SESSION['motor_lectura'] ?? null;
             $_SESSION['motor_lectura'] = $engine;
+            if ($previous !== $engine && session_status() === PHP_SESSION_ACTIVE) {
+                unset($_SESSION['_db_status_cache']);
+            }
         }
     }
 
@@ -272,7 +276,8 @@ final class Database
     }
 
     /**
-     * Audita la paridad real de filas y llaves máximas en las 10 tablas de ambos motores.
+     * Audita la paridad real de filas y llaves máximas en las 10 tablas de ambos motores
+     * en una sola consulta UNION ALL por motor (2 consultas en lugar de 20).
      */
     public static function checkParity(): array
     {
@@ -283,15 +288,30 @@ final class Database
         $postgresVersionRaw = (string) $postgres->query('SELECT version()')->fetchColumn();
         $postgresVersion = preg_replace('/\s+on\s+.*/i', '', $postgresVersionRaw) ?: $postgresVersionRaw;
 
+        $parts = [];
+        foreach (self::TABLES_PK as $table => $pk) {
+            $parts[] = "SELECT '{$table}' AS tabla, COUNT(*) AS total, COALESCE(MAX({$pk}), 0) AS max_id FROM {$table}";
+        }
+        $unionSql = implode("\nUNION ALL\n", $parts);
+
+        $mysqlMap = [];
+        foreach ($mysql->query($unionSql)->fetchAll() as $row) {
+            $mysqlMap[(string) $row['tabla']] = $row;
+        }
+
+        $postgresMap = [];
+        foreach ($postgres->query($unionSql)->fetchAll() as $row) {
+            $postgresMap[(string) $row['tabla']] = $row;
+        }
+
         $tables = [];
         $allSynced = true;
         $totalMysql = 0;
         $totalPostgres = 0;
 
         foreach (self::TABLES_PK as $table => $pk) {
-            $sql = "SELECT COUNT(*) AS total, COALESCE(MAX({$pk}), 0) AS max_id FROM {$table}";
-            $mRow = $mysql->query($sql)->fetch();
-            $pRow = $postgres->query($sql)->fetch();
+            $mRow = $mysqlMap[$table] ?? [];
+            $pRow = $postgresMap[$table] ?? [];
 
             $mCount = (int) ($mRow['total'] ?? 0);
             $pCount = (int) ($pRow['total'] ?? 0);
@@ -312,6 +332,16 @@ final class Database
                 'mysql_max_id' => $mMax,
                 'postgres_max_id' => $pMax,
                 'synced' => $synced,
+            ];
+        }
+
+        if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['_db_status_cache'] = [
+                'ts' => time(),
+                'data' => [
+                    'mysql' => ['online' => true, 'label' => self::engineLabel('mysql'), 'message' => ''],
+                    'postgres' => ['online' => true, 'label' => self::engineLabel('postgres'), 'message' => ''],
+                ],
             ];
         }
 
@@ -369,11 +399,57 @@ final class Database
         return $status;
     }
 
+    /**
+     * Versión cacheada en sesión de status() para evitar abrir un segundo
+     * handshake TLS hacia el motor secundario en cada navegación de página.
+     */
+    public static function cachedStatus(int $ttl = 90, bool $force = false): array
+    {
+        $canSessionCache = PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE;
+
+        if (!$force && $canSessionCache && isset($_SESSION['_db_status_cache']['ts'], $_SESSION['_db_status_cache']['data'])) {
+            $age = time() - (int) $_SESSION['_db_status_cache']['ts'];
+            if ($age >= 0 && $age < $ttl && is_array($_SESSION['_db_status_cache']['data'])) {
+                $cached = $_SESSION['_db_status_cache']['data'];
+                foreach (['mysql', 'postgres'] as $engine) {
+                    if (isset(self::$connections[$engine])) {
+                        $cached[$engine] = [
+                            'online' => true,
+                            'label' => self::engineLabel($engine),
+                            'message' => '',
+                        ];
+                    } elseif (isset(self::$connectionErrors[$engine])) {
+                        $cached[$engine] = [
+                            'online' => false,
+                            'label' => self::engineLabel($engine),
+                            'message' => self::$connectionErrors[$engine]->getMessage(),
+                        ];
+                    }
+                }
+
+                return $cached;
+            }
+        }
+
+        $fresh = self::status();
+        if ($canSessionCache) {
+            $_SESSION['_db_status_cache'] = [
+                'ts' => time(),
+                'data' => $fresh,
+            ];
+        }
+
+        return $fresh;
+    }
+
     public static function reset(): void
     {
         self::$connections = [];
         self::$connectionErrors = [];
         self::$dualDepth = 0;
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            unset($_SESSION['_db_status_cache']);
+        }
     }
 
     private static function executePair(string $sql, array $params): array

@@ -43,12 +43,19 @@ if ($lastActivity > 0 && ($now - $lastActivity) > ($inactivityLimit + $graceSeco
     $expireSession('inactividad');
 }
 
-try {
-    if (AuthService::refreshSession((int) usuario_id()) === null) {
-        $expireSession('sesion_invalida');
+$lastRefreshed = (int) ($_SESSION['_session_refreshed_at'] ?? 0);
+$mustRevalidate = (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET')
+    || $lastRefreshed <= 0
+    || ($now - $lastRefreshed) >= 30;
+
+if ($mustRevalidate) {
+    try {
+        if (AuthService::refreshSession((int) usuario_id()) === null) {
+            $expireSession('sesion_invalida');
+        }
+    } catch (Throwable $exception) {
+        registrar_error($exception, 'sesión: revalidación');
     }
-} catch (Throwable $exception) {
-    registrar_error($exception, 'sesión: revalidación');
 }
 
 $_SESSION['last_activity'] = $now;

@@ -36,6 +36,13 @@ final class DbSessionHandler implements SessionHandlerInterface
             $data = $stmt->fetchColumn();
 
             return is_string($data) ? $data : '';
+        } catch (PDOException $error) {
+            if (!$this->tableReady && $this->isMissingTableError($error)) {
+                $this->ensureTable();
+                return '';
+            }
+            registrar_error($error, 'DbSessionHandler::read');
+            return '';
         } catch (Throwable $error) {
             registrar_error($error, 'DbSessionHandler::read');
             return '';
@@ -48,7 +55,7 @@ final class DbSessionHandler implements SessionHandlerInterface
             return false;
         }
 
-        try {
+        $executeWrite = function () use ($id, $data): bool {
             $now = time();
             if ($this->engine === 'postgres') {
                 $sql = 'INSERT INTO _app_sessions (id, payload, updated_at)
@@ -62,6 +69,22 @@ final class DbSessionHandler implements SessionHandlerInterface
 
             $stmt = $this->pdo->prepare($sql);
             return $stmt->execute([$id, $data, $now]);
+        };
+
+        try {
+            return $executeWrite();
+        } catch (PDOException $error) {
+            if (!$this->tableReady && $this->isMissingTableError($error)) {
+                try {
+                    $this->ensureTable();
+                    return $executeWrite();
+                } catch (Throwable $retryError) {
+                    registrar_error($retryError, 'DbSessionHandler::write (retry)');
+                    return false;
+                }
+            }
+            registrar_error($error, 'DbSessionHandler::write');
+            return false;
         } catch (Throwable $error) {
             registrar_error($error, 'DbSessionHandler::write');
             return false;
@@ -77,6 +100,12 @@ final class DbSessionHandler implements SessionHandlerInterface
         try {
             $stmt = $this->pdo->prepare('DELETE FROM _app_sessions WHERE id = ?');
             return $stmt->execute([$id]);
+        } catch (PDOException $error) {
+            if (!$this->tableReady && $this->isMissingTableError($error)) {
+                return true;
+            }
+            registrar_error($error, 'DbSessionHandler::destroy');
+            return false;
         } catch (Throwable $error) {
             registrar_error($error, 'DbSessionHandler::destroy');
             return false;
@@ -95,6 +124,12 @@ final class DbSessionHandler implements SessionHandlerInterface
             $stmt->execute([$cutoff]);
 
             return $stmt->rowCount();
+        } catch (PDOException $error) {
+            if (!$this->tableReady && $this->isMissingTableError($error)) {
+                return 0;
+            }
+            registrar_error($error, 'DbSessionHandler::gc');
+            return false;
         } catch (Throwable $error) {
             registrar_error($error, 'DbSessionHandler::gc');
             return false;
@@ -103,7 +138,7 @@ final class DbSessionHandler implements SessionHandlerInterface
 
     private function ensureConnection(): bool
     {
-        if ($this->pdo !== null && $this->tableReady) {
+        if ($this->pdo !== null) {
             return true;
         }
 
@@ -119,25 +154,39 @@ final class DbSessionHandler implements SessionHandlerInterface
                 }
             }
 
-            if ($this->pdo === null) {
-                return false;
-            }
-
-            if (!$this->tableReady) {
-                $this->pdo->exec(
-                    'CREATE TABLE IF NOT EXISTS _app_sessions (
-                        id VARCHAR(128) PRIMARY KEY,
-                        payload TEXT NOT NULL,
-                        updated_at BIGINT NOT NULL
-                    )'
-                );
-                $this->tableReady = true;
-            }
-
-            return true;
+            return $this->pdo !== null;
         } catch (Throwable $error) {
             registrar_error($error, 'DbSessionHandler::ensureConnection');
             return false;
         }
+    }
+
+    private function ensureTable(): void
+    {
+        if ($this->pdo === null || $this->tableReady) {
+            return;
+        }
+
+        $this->pdo->exec(
+            'CREATE TABLE IF NOT EXISTS _app_sessions (
+                id VARCHAR(128) PRIMARY KEY,
+                payload TEXT NOT NULL,
+                updated_at BIGINT NOT NULL
+            )'
+        );
+        $this->tableReady = true;
+    }
+
+    private function isMissingTableError(PDOException $error): bool
+    {
+        $sqlState = (string) $error->getCode();
+        if (in_array($sqlState, ['42P01', '42S02'], true)) {
+            return true;
+        }
+
+        $msg = strtolower($error->getMessage());
+
+        return str_contains($msg, '_app_sessions')
+            && (str_contains($msg, 'exist') || str_contains($msg, 'no such table') || str_contains($msg, 'undefined table'));
     }
 }

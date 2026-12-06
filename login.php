@@ -43,7 +43,7 @@ $qrLoginSvg = QrCodeService::renderSvg($qrLoginUrl, 220);
 require __DIR__ . '/includes/auth_header.php';
 ?>
 
-<form method="post" action="login.php" class="auth-form" autocomplete="on">
+<form method="post" action="login.php" class="auth-form js-submit-once" autocomplete="on">
     <?= csrf_field() ?>
 
     <div class="mb-3">
@@ -67,7 +67,7 @@ require __DIR__ . '/includes/auth_header.php';
         </div>
     </div>
 
-    <button class="btn btn-primary w-100" type="submit">
+    <button class="btn btn-primary w-100" type="submit" data-loading-text="Ingresando…">
         <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>
         Entrar
     </button>

@@ -68,7 +68,7 @@ if ($error !== '') {
 require __DIR__ . '/includes/auth_header.php';
 ?>
 
-<form method="post" action="registro.php" class="auth-form" autocomplete="on">
+<form method="post" action="registro.php" class="auth-form js-submit-once" autocomplete="on">
     <?= csrf_field() ?>
 
     <div class="form-grid-auth">
@@ -157,7 +157,7 @@ require __DIR__ . '/includes/auth_header.php';
         </div>
 
         <div class="col-span-2 pt-1">
-            <button class="btn btn-primary w-100" type="submit"<?= !$studentRoleReady ? ' disabled' : '' ?>>
+            <button class="btn btn-primary w-100" type="submit" data-loading-text="Creando cuenta…"<?= !$studentRoleReady ? ' disabled' : '' ?>>
                 <i class="bi bi-person-check me-1" aria-hidden="true"></i>
                 Registrar cuenta de estudiante
             </button>

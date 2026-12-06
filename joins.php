@@ -80,6 +80,23 @@ require __DIR__ . '/includes/header.php';
         </div>
     </div>
 
+    <div class="report-context-strip no-print">
+        <div class="report-context-main">
+            <i class="bi <?= e($currentTab['icon']) ?>" aria-hidden="true"></i>
+            <strong><?= e($currentTab['label']) ?></strong>
+            <?php if (!empty($currentTab['subtitle'])): ?>
+                <span class="report-context-sep" aria-hidden="true">·</span>
+                <span class="report-context-desc"><?= e($currentTab['subtitle']) ?></span>
+            <?php endif; ?>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <?php if ($canViewSql): ?>
+                <span class="badge-join-mini"><?= e($currentTab['badge']) ?></span>
+            <?php endif; ?>
+            <span class="code-chip"><?= count($rows) ?> reg.</span>
+        </div>
+    </div>
+
     <div class="filter-panel report-filter-bar d-flex flex-wrap align-items-end justify-content-between gap-3 no-print">
         <div class="report-filter-inputs d-flex flex-wrap align-items-end gap-3">
             <div class="local-search">

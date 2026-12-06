@@ -14,25 +14,27 @@ if (!$user || $userId <= 0) {
 
 $userService = new UserService();
 
-// Consultar datos completos del usuario desde la base de datos
+// Consultar datos completos del usuario, preferencias y conteo para vista previa en una sola consulta
 $userDb = Database::fetchOne(
-    'SELECT u.*, r.nombre_rol, p.pregunta
+    "SELECT u.*, r.nombre_rol, p.pregunta,
+            cu.color_tema AS cfg_color_tema,
+            cu.densidad_ui AS cfg_densidad_ui,
+            cu.formato_hora AS cfg_formato_hora,
+            cu.inactividad_segundos AS cfg_inactividad_segundos,
+            (SELECT COUNT(*) FROM reservas_laboratorio WHERE estado_reserva = 'Activa') AS preview_activas
      FROM usuarios u
      INNER JOIN roles r ON r.id_rol = u.id_rol
      LEFT JOIN preguntas_seguridad p ON p.id_usuario = u.id_usuario
-     WHERE u.id_usuario = ?',
+     LEFT JOIN configuracion_usuario cu ON cu.id_usuario = u.id_usuario
+     WHERE u.id_usuario = ?",
     [$userId]
 );
 
-$storedConfig = Database::fetchOne(
-    'SELECT color_tema, densidad_ui, formato_hora, inactividad_segundos FROM configuracion_usuario WHERE id_usuario = ?',
-    [$userId]
-);
-
-$savedColor = strtolower((string) ($storedConfig['color_tema'] ?? theme_color()));
-$densidadUi = (string) ($storedConfig['densidad_ui'] ?? 'comoda');
-$formatoHora = (string) ($storedConfig['formato_hora'] ?? '12h');
-$currentInactivity = (int) ($storedConfig['inactividad_segundos'] ?? $_SESSION['usuario']['inactividad_segundos'] ?? 120);
+$savedColor = strtolower((string) ($userDb['cfg_color_tema'] ?? theme_color()));
+$densidadUi = (string) ($userDb['cfg_densidad_ui'] ?? 'comoda');
+$formatoHora = (string) ($userDb['cfg_formato_hora'] ?? '12h');
+$currentInactivity = (int) ($userDb['cfg_inactividad_segundos'] ?? $_SESSION['usuario']['inactividad_segundos'] ?? 120);
+$previewActivas = (int) ($userDb['preview_activas'] ?? 0);
 if (!array_key_exists($currentInactivity, OPCIONES_INACTIVIDAD)) {
     $currentInactivity = 120;
 }
@@ -141,6 +143,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     throw new InvalidArgumentException('Solo un administrador puede auditar la paridad de los motores de base de datos.');
                 }
                 $parity = Database::checkParity();
+                $_SESSION['_parity_cache'] = [
+                    'ts' => time(),
+                    'data' => $parity,
+                ];
 
                 if ($parity['ok']) {
                     flash(
@@ -246,11 +252,27 @@ $currentFontSpec = AppSettings::fontSpec();
 $savedFontKey = (string) $currentFontSpec['key'];
 $parityReport = null;
 $parityError = '';
+$parityDeferred = false;
 if ($canSeeInfra) {
-    try {
-        $parityReport = Database::checkParity();
-    } catch (Throwable $e) {
-        $parityError = $e->getMessage();
+    $cachedParity = $_SESSION['_parity_cache'] ?? null;
+    if (is_array($cachedParity)
+        && isset($cachedParity['ts'], $cachedParity['data'])
+        && is_array($cachedParity['data'])
+        && (time() - (int) $cachedParity['ts']) < 180
+    ) {
+        $parityReport = $cachedParity['data'];
+    } elseif ($activeTab === 'sistema') {
+        try {
+            $parityReport = Database::checkParity();
+            $_SESSION['_parity_cache'] = [
+                'ts' => time(),
+                'data' => $parityReport,
+            ];
+        } catch (Throwable $e) {
+            $parityError = $e->getMessage();
+        }
+    } else {
+        $parityDeferred = true;
     }
 }
 
@@ -434,14 +456,14 @@ require __DIR__ . '/includes/header.php';
                 <h2 class="settings-title"><i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i> Densidad y formato horario</h2>
                 <p class="settings-description">Personaliza el espaciado de las tablas y cómo se muestran las horas de las reservas.</p>
 
-                <form method="post" action="configuracion.php">
+                <form method="post" action="configuracion.php" class="js-submit-once">
                     <?= csrf_field() ?>
                     <input type="hidden" name="accion" value="guardar_apariencia">
 
                     <div class="mb-4">
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <label class="form-label mb-0">Densidad de interfaz</label>
-                            <span class="code-chip"><?= $densidadUi === 'compacta' ? 'Modo Consola' : 'Modo Estudio' ?></span>
+                            <span class="code-chip" id="densityActiveBadge"><?= $densidadUi === 'compacta' ? 'Modo Consola' : 'Modo Estudio' ?></span>
                         </div>
                         <p class="form-text mt-0 mb-3">
                             Ajusta el espaciado de tablas, tarjetas y cabecera según tu preferencia de lectura.
@@ -479,7 +501,7 @@ require __DIR__ . '/includes/header.php';
                     <div class="mb-4">
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <label class="form-label mb-0">Formato de hora</label>
-                            <span class="code-chip"><?= $formatoHora === '24h' ? '24h (14:30)' : '12h (02:30 PM)' ?></span>
+                            <span class="code-chip" id="timeFormatBadge"><?= $formatoHora === '24h' ? '24h (14:30)' : '12h (02:30 PM)' ?></span>
                         </div>
                         <div class="radio-cards-row">
                             <label class="radio-card<?= $formatoHora === '12h' ? ' active' : '' ?>">
@@ -521,11 +543,14 @@ require __DIR__ . '/includes/header.php';
                     <div class="preview-main">
                         <div class="preview-kpi">
                             <small>Reservas activas</small>
-                            <strong><?= (int) (Database::fetchValue("SELECT COUNT(*) FROM reservas_laboratorio WHERE estado_reserva = 'Activa'") ?? 0) ?></strong>
+                            <strong><?= $previewActivas ?></strong>
                             <span class="preview-button"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva reserva</span>
                         </div>
+                        <div class="preview-time-pill">
+                            <i class="bi bi-clock" aria-hidden="true"></i>
+                            <span id="previewTimeSample"><?= $formatoHora === '24h' ? '08:00 – 10:00' : '08:00 AM – 10:00 AM' ?></span>
+                        </div>
                         <div class="preview-lines">
-                            <div class="preview-line"></div>
                             <div class="preview-line"></div>
                             <div class="preview-line short"></div>
                         </div>
@@ -536,6 +561,19 @@ require __DIR__ . '/includes/header.php';
                             <i class="bi bi-fonts" aria-hidden="true"></i>
                             <span id="previewFont"><?= e($currentFontSpec['label']) ?></span>
                         </div>
+                    </div>
+                </div>
+                <div class="preview-login-strip">
+                    <div class="preview-login-label">
+                        <span><i class="bi bi-shield-lock me-1 text-primary" aria-hidden="true"></i> Acceso / Login</span>
+                        <span class="mode-tag">Tipografía sincronizada</span>
+                    </div>
+                    <div class="preview-login-mini">
+                        <div class="preview-login-copy">
+                            <strong>Iniciar sesión</strong>
+                            <small>UBV Lab · Cédula o correo</small>
+                        </div>
+                        <span class="preview-login-btn"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Entrar</span>
                     </div>
                 </div>
             </aside>
@@ -550,7 +588,7 @@ require __DIR__ . '/includes/header.php';
             <h2 class="settings-title"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Datos personales y contacto</h2>
             <p class="settings-description">Información del titular de la cuenta en el sistema de laboratorios UBV.</p>
 
-            <form method="post" action="configuracion.php">
+            <form method="post" action="configuracion.php" class="js-submit-once">
                 <?= csrf_field() ?>
                 <input type="hidden" name="accion" value="guardar_perfil">
 
@@ -642,7 +680,7 @@ require __DIR__ . '/includes/header.php';
                     <h2 class="settings-title"><i class="bi bi-key-fill" aria-hidden="true"></i> Cambio de contraseña</h2>
                     <p class="settings-description">Actualice su clave de acceso para mayor protección de la cuenta.</p>
 
-                    <form method="post" action="configuracion.php">
+                    <form method="post" action="configuracion.php" class="js-submit-once">
                         <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="cambiar_clave">
 
@@ -689,7 +727,7 @@ require __DIR__ . '/includes/header.php';
                     <h2 class="settings-title"><i class="bi bi-patch-question-fill" aria-hidden="true"></i> Pregunta de recuperación</h2>
                     <p class="settings-description">Utilizada para restablecer el acceso en caso de bloqueo u olvido de clave.</p>
 
-                    <form method="post" action="configuracion.php">
+                    <form method="post" action="configuracion.php" class="js-submit-once">
                         <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="guardar_seguridad">
 
@@ -862,6 +900,10 @@ require __DIR__ . '/includes/header.php';
                                 <i class="bi <?= $parityReport['ok'] ? 'bi-check2-circle' : 'bi-exclamation-triangle' ?>" aria-hidden="true"></i>
                                 <?= $parityReport['ok'] ? '100% Sincronizado' : 'Divergencia detectada' ?>
                             </span>
+                        <?php elseif ($parityDeferred): ?>
+                            <span class="status-badge status-finished">
+                                <i class="bi bi-lightning-charge" aria-hidden="true"></i> Bajo demanda
+                            </span>
                         <?php else: ?>
                             <span class="status-badge status-cancelled">
                                 <i class="bi bi-exclamation-octagon" aria-hidden="true"></i> No verificable
@@ -904,6 +946,11 @@ require __DIR__ . '/includes/header.php';
                                 </tbody>
                             </table>
                         </div>
+                    <?php elseif ($parityDeferred): ?>
+                        <div class="p-3 bg-surface-soft border rounded mb-3 small text-secondary">
+                            <i class="bi bi-speedometer2 text-primary me-1" aria-hidden="true"></i>
+                            Para mantener la aplicación ágil, la auditoría en vivo de las 10 tablas se ejecuta al pulsar <strong>Verificar paridad ahora</strong> (o al abrir directamente esta pestaña).
+                        </div>
                     <?php else: ?>
                         <div class="app-alert alert-warning mb-3">
                             <div class="app-alert-content">
@@ -914,18 +961,18 @@ require __DIR__ . '/includes/header.php';
                     <?php endif; ?>
 
                     <div class="d-flex flex-wrap gap-2">
-                        <form method="post" action="configuracion.php">
+                        <form method="post" action="configuracion.php" class="js-submit-once">
                             <?= csrf_field() ?>
                             <input type="hidden" name="accion" value="verificar_sincronizacion">
-                            <button class="btn btn-primary" type="submit">
+                            <button class="btn btn-primary" type="submit" data-loading-text="Auditando…">
                                 <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i> Verificar paridad ahora
                             </button>
                         </form>
 
-                        <form method="post" action="configuracion.php">
+                        <form method="post" action="configuracion.php" class="js-submit-once">
                             <?= csrf_field() ?>
                             <input type="hidden" name="accion" value="sincronizar_secuencias">
-                            <button class="btn btn-light" type="submit">
+                            <button class="btn btn-light" type="submit" data-loading-text="Alineando…">
                                 <i class="bi bi-list-ol me-1" aria-hidden="true"></i> Alinear secuencias PostgreSQL
                             </button>
                         </form>

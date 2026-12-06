@@ -153,6 +153,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             default:
                 throw new InvalidArgumentException('Acción no reconocida.');
         }
+
+        ReservationService::invalidarCacheVencimientos();
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            unset($_SESSION['_parity_cache']);
+        }
     } catch (InvalidArgumentException $validationError) {
         flash('danger', $validationError->getMessage());
     } catch (PDOException $databaseError) {
@@ -180,7 +185,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 $currentUser = current_user();
 $filters = limpiar_filtros_reserva($_GET);
 $repository = new PortalRepository();
-ReservationService::sincronizarVencimientos($repository->engine());
+ReservationService::sincronizarSiCorresponde($repository->engine(), 30);
 $kpis = $repository->kpis($currentUser);
 $reservations = $repository->reservas($filters, $currentUser);
 $equipment = $repository->equipos();
@@ -194,19 +199,33 @@ $maxDaysReserva = (int) ($reservationLimits['max_dias_futuro'] ?? RESERVA_MAX_DI
 $maxActivasReserva = $reservationLimits['max_activas'] ?? null;
 
 $users = $canViewDirectory ? $repository->usuarios($currentUser) : [];
-$roles = $repository->roles();
+$catalogosBase = $repository->catalogosBase();
+$roles = $catalogosBase['roles'];
 $rolesGestionables = array_values(array_filter(
     $roles,
     static fn (array $role): bool => RolePolicy::canManageRole((string) $role['nombre_rol'])
 ));
 $canCreateUsers = RolePolicy::canManageUsers();
 $canManageEquipment = RolePolicy::canManageEquipment();
-$categories = $repository->categorias();
+$categories = $catalogosBase['categorias'];
 $subjects = $repository->materias();
 $sections = $repository->secciones();
-$days = $repository->dias();
-$userOptions = $repository->usuariosOpciones($currentUser);
-$equipmentOptions = $repository->equiposOpciones();
+$days = $catalogosBase['dias'];
+if (RolePolicy::isAdmin($currentUser)) {
+    $userOptions = $users;
+} elseif (RolePolicy::isDocente($currentUser)) {
+    $userOptions = array_merge([[
+        'id_usuario' => (int) ($currentUser['id'] ?? 0),
+        'cedula' => (string) ($currentUser['cedula'] ?? ''),
+        'nombre' => (string) ($currentUser['nombre'] ?? ''),
+        'apellido' => (string) ($currentUser['apellido'] ?? ''),
+        'bloqueado' => false,
+        'nombre_rol' => (string) ($currentUser['nombre_rol'] ?? 'Docente'),
+    ]], $users);
+} else {
+    $userOptions = [];
+}
+$equipmentOptions = $equipment;
 $equiposOperativos = [];
 $equiposInoperativos = [];
 foreach ($equipmentOptions as $option) {
@@ -333,7 +352,7 @@ $pctFuera = $equiposTotal > 0 ? round(($equiposFuera / $equiposTotal) * 100, 2) 
                 <span class="bento-value"><?= $equiposLibres ?> <small class="bento-value-den">/ <?= $equiposTotal ?></small></span>
                 <span class="bento-subtext">Disponibles para reserva</span>
             </div>
-            <div>
+            <div class="bento-inventory-foot">
                 <div class="inventory-bar" role="img"
                      aria-label="Distribución de equipos: <?= $equiposLibres ?> disponibles, <?= $equiposEnUso ?> en uso, <?= $equiposMant ?> en mantenimiento, <?= $equiposFuera ?> fuera de servicio">
                     <?php if ($equiposLibres > 0): ?>
@@ -887,7 +906,7 @@ $pctFuera = $equiposTotal > 0 ? round(($equiposFuera / $equiposTotal) * 100, 2) 
                 <div class="row g-4">
                     <!-- Tarjeta Materias -->
                     <div class="col-lg-6">
-                        <div class="card h-100">
+                        <div class="card academic-card h-100">
                             <div class="card-header py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
                                 <div class="d-flex align-items-center gap-2">
                                     <i class="bi bi-book-half text-primary fs-5" aria-hidden="true"></i>
@@ -970,7 +989,7 @@ $pctFuera = $equiposTotal > 0 ? round(($equiposFuera / $equiposTotal) * 100, 2) 
 
                     <!-- Tarjeta Secciones -->
                     <div class="col-lg-6">
-                        <div class="card h-100">
+                        <div class="card academic-card h-100">
                             <div class="card-header py-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
                                 <div class="d-flex align-items-center gap-2">
                                     <i class="bi bi-people-fill text-success fs-5" aria-hidden="true"></i>

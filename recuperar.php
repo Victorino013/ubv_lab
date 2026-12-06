@@ -162,7 +162,7 @@ require __DIR__ . '/includes/auth_header.php';
 
 <?php if (!$flow): ?>
     <!-- PASO 1: Identificar la cuenta -->
-    <form method="post" action="recuperar.php" class="auth-form">
+    <form method="post" action="recuperar.php" class="auth-form js-submit-once">
         <?= csrf_field() ?>
         <input type="hidden" name="accion" value="buscar">
 
@@ -177,7 +177,7 @@ require __DIR__ . '/includes/auth_header.php';
             <div class="form-text">Podrá verificar su identidad mediante pregunta secreta, código al correo o código por WhatsApp a su teléfono.</div>
         </div>
 
-        <button class="btn btn-primary w-100" type="submit">
+        <button class="btn btn-primary w-100" type="submit" data-loading-text="Buscando…">
             <i class="bi bi-search me-1" aria-hidden="true"></i>
             Buscar cuenta
         </button>
@@ -213,7 +213,7 @@ require __DIR__ . '/includes/auth_header.php';
 
     <?php if (!empty($flow['verificado'])): ?>
         <!-- PASO 3: Restablecer contraseña -->
-        <form method="post" action="recuperar.php" class="auth-form">
+        <form method="post" action="recuperar.php" class="auth-form js-submit-once">
             <?= csrf_field() ?>
             <input type="hidden" name="accion" value="restablecer">
 
@@ -239,7 +239,7 @@ require __DIR__ . '/includes/auth_header.php';
                 </div>
             </div>
 
-            <button class="btn btn-primary w-100" type="submit">
+            <button class="btn btn-primary w-100" type="submit" data-loading-text="Guardando…">
                 <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>
                 Guardar clave y desbloquear
             </button>

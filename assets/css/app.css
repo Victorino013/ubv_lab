@@ -1257,11 +1257,12 @@ select option {
     border-radius: var(--radius-outer);
     padding: .95rem 1.05rem;
     box-shadow: var(--shadow-card);
-    transition: border-color .16s ease;
+    transition: border-color .16s ease, box-shadow .16s ease;
 }
 
 .bento-card:hover {
     border-color: var(--surface-border-hover);
+    box-shadow: var(--shadow-md);
 }
 
 .bento-hero {
@@ -1439,6 +1440,12 @@ select option {
 }
 
 /* Barra segmentada de inventario (4 estados de equipos) */
+.bento-inventory-foot {
+    margin-top: auto;
+    padding-top: .42rem;
+    border-top: 1px solid var(--line-subtle);
+}
+
 .inventory-bar {
     display: flex;
     width: 100%;
@@ -1772,6 +1779,15 @@ select option {
     padding: .6rem .82rem;
     border-bottom: 1px solid var(--surface-border);
     white-space: nowrap;
+}
+
+.data-table tbody {
+    transition: opacity .15s ease;
+}
+
+.data-table tbody.is-loading {
+    opacity: .46;
+    pointer-events: none;
 }
 
 .data-table tbody td {
@@ -2469,6 +2485,7 @@ select option {
     max-width: 420px;
     background: var(--surface);
     border: 1px solid var(--surface-border);
+    border-top: 2px solid var(--primary-color);
     border-radius: var(--radius-outer);
     padding: 1.75rem 1.85rem;
     box-shadow: var(--shadow-card);
@@ -2516,10 +2533,25 @@ select option {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: .75rem;
+    flex-wrap: wrap;
     margin-top: 1.2rem;
     padding-top: .95rem;
     border-top: 1px solid var(--surface-border);
     font-size: .8rem;
+}
+
+.auth-links a {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    color: var(--muted);
+    font-weight: 600;
+    transition: color .14s ease;
+}
+
+.auth-links a:hover {
+    color: var(--primary-ink);
 }
 
 .auth-links.centered {
@@ -3151,6 +3183,7 @@ select option {
     margin-top: auto;
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: .38rem;
     font-size: .74rem;
     color: var(--muted);
@@ -3159,6 +3192,208 @@ select option {
 
 .preview-note i {
     color: var(--primary-ink);
+}
+
+.preview-time-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    padding: .16rem .45rem;
+    border-radius: var(--radius-sm);
+    background: var(--surface-soft);
+    border: 1px solid var(--surface-border);
+    color: var(--ink-secondary);
+    font-family: var(--font-mono);
+    font-size: .68rem;
+    font-weight: 600;
+    width: fit-content;
+}
+
+.preview-time-pill i {
+    color: var(--primary-ink);
+}
+
+.preview-login-strip {
+    padding: .8rem 1rem;
+    background: var(--surface-soft);
+    border-top: 1px solid var(--surface-border);
+}
+
+.preview-login-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: .69rem;
+    font-weight: 700;
+    color: var(--muted);
+    margin-bottom: .5rem;
+}
+
+.preview-login-mini {
+    background: var(--surface);
+    border: 1px solid var(--surface-border);
+    border-top: 2px solid var(--primary-color);
+    border-radius: var(--radius);
+    padding: .65rem .8rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .65rem;
+}
+
+.preview-login-copy strong {
+    display: block;
+    font-size: .78rem;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.2;
+}
+
+.preview-login-copy small {
+    display: block;
+    font-size: .68rem;
+    color: var(--muted);
+}
+
+.preview-login-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    padding: .24rem .55rem;
+    border-radius: var(--radius-sm);
+    background: var(--primary-color);
+    color: var(--on-primary);
+    font-size: .68rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* Barra superior de progreso para navegación fluida */
+.nav-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2.5px;
+    z-index: 9999;
+    pointer-events: none;
+    opacity: 0;
+    overflow: hidden;
+    background: rgba(var(--primary-rgb), 0.16);
+    transition: opacity .16s ease;
+}
+
+.nav-progress::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 45%;
+    background: linear-gradient(90deg, transparent, var(--primary-color), var(--primary-ink));
+    transform: translateX(-100%);
+}
+
+.nav-progress.is-active {
+    opacity: 1;
+}
+
+.nav-progress.is-active::before {
+    animation: ubv-progress-slide 1.15s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+
+@keyframes ubv-progress-slide {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(320%); }
+}
+
+/* Franja contextual de reportes (joins.php) */
+.report-context-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .45rem .85rem;
+    padding: .6rem 1.1rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line-subtle);
+    font-size: .8rem;
+}
+
+.report-context-main {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .38rem .5rem;
+    min-width: 0;
+}
+
+.report-context-main i {
+    color: var(--primary-ink);
+    font-size: .92rem;
+}
+
+.report-context-main strong {
+    color: var(--ink);
+    font-weight: 700;
+}
+
+.report-context-desc {
+    color: var(--muted);
+}
+
+.report-context-sep {
+    color: var(--muted-dark);
+}
+
+/* Tarjetas académicas integradas dentro de .content-card */
+.academic-card {
+    background: var(--surface);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+.academic-card > .card-header {
+    background: var(--surface-soft);
+    border-bottom: 1px solid var(--surface-border);
+}
+
+/* Micro-interacciones táctiles (solo al interactuar, sin animar carga de página) */
+.btn-primary:active:not(:disabled),
+.btn-light:active:not(:disabled),
+.btn-export:active:not(:disabled),
+.btn-table:active:not(:disabled),
+.status-pill-btn:active,
+.font-card:active {
+    transform: translateY(1px);
+}
+
+.tab-pane.fade.show.active {
+    animation: ubv-pane-in .16s ease-out;
+}
+
+@keyframes ubv-pane-in {
+    from {
+        opacity: .72;
+        transform: translateY(3px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nav-progress.is-active::before,
+    .status-dot-pulse,
+    .tab-pane.fade.show.active {
+        animation: none !important;
+    }
+
+    *,
+    *::before,
+    *::after {
+        transition-duration: .01ms !important;
+    }
 }
 
 /* ------------------------------------------------------------
@@ -3624,6 +3859,10 @@ body.ui-compact .table-footer {
         width: 100%;
     }
 
+    .report-context-strip {
+        padding: .55rem .85rem;
+    }
+
     .table-toolbar {
         padding: .65rem .85rem;
         gap: .55rem;
@@ -3984,6 +4223,7 @@ body.ui-compact .table-footer {
     .app-sidebar,
     .sidebar-backdrop,
     .app-topbar,
+    .nav-progress,
     .app-toast-container,
     .toast-container,
     .modal,

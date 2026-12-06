@@ -121,7 +121,7 @@ final class ReportService
         }
 
         $repository = new PortalRepository($engine);
-        ReservationService::sincronizarVencimientos($repository->engine());
+        ReservationService::sincronizarSiCorresponde($repository->engine(), 30);
         $sql = $repository->joinSql($tab, $actor);
         $allRows = $repository->joinRows($tab, $actor);
         $columns = $allRows !== [] ? array_keys($allRows[0]) : [];

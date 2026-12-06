@@ -9,7 +9,7 @@ require_once dirname(__DIR__) . '/includes/PortalRepository.php';
 try {
     $filters = limpiar_filtros_reserva($_GET);
     $repository = new PortalRepository();
-    ReservationService::sincronizarVencimientos($repository->engine());
+    ReservationService::sincronizarSiCorresponde($repository->engine(), 30);
     $reservas = $repository->reservas($filters, current_user());
 } catch (Throwable $exception) {
     registrar_error($exception, 'api/reservas');

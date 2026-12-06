@@ -18,7 +18,7 @@
     if (app) {
         const saveUrl = app.dataset.saveUrl || 'api/preferencias.php';
         let savedColor = (app.dataset.currentColor || '#0d6efd').toLowerCase();
-        let savedFont = app.dataset.currentFont || root.getAttribute('data-font') || 'plus_jakarta';
+        let savedFont = app.dataset.currentFont || root.getAttribute('data-font') || 'ubuntu';
         let savingColor = false;
         let savingFont = false;
 
@@ -316,6 +316,46 @@
         });
 
         applyColor(savedColor);
+
+        /* Vista previa inmediata al alternar densidad o formato de hora */
+        const densityRadios = document.querySelectorAll('input[name="densidad_ui"]');
+        const densityBadge = document.getElementById('densityActiveBadge');
+        densityRadios.forEach((radio) => {
+            radio.addEventListener('change', () => {
+                if (!radio.checked) {
+                    return;
+                }
+                const isCompact = radio.value === 'compacta';
+                document.body.classList.toggle('ui-compact', isCompact);
+                densityRadios.forEach((item) => {
+                    item.closest('.radio-card')?.classList.toggle('active', item.checked);
+                });
+                if (densityBadge) {
+                    densityBadge.textContent = isCompact ? 'Modo Consola' : 'Modo Estudio';
+                }
+            });
+        });
+
+        const timeRadios = document.querySelectorAll('input[name="formato_hora"]');
+        const timeBadge = document.getElementById('timeFormatBadge');
+        const previewTime = document.getElementById('previewTimeSample');
+        timeRadios.forEach((radio) => {
+            radio.addEventListener('change', () => {
+                if (!radio.checked) {
+                    return;
+                }
+                const is24 = radio.value === '24h';
+                timeRadios.forEach((item) => {
+                    item.closest('.radio-card')?.classList.toggle('active', item.checked);
+                });
+                if (timeBadge) {
+                    timeBadge.textContent = is24 ? '24h (14:30)' : '12h (02:30 PM)';
+                }
+                if (previewTime) {
+                    previewTime.textContent = is24 ? '08:00 – 10:00' : '08:00 AM – 10:00 AM';
+                }
+            });
+        });
     }
 
     /* ------------------------------------------------------------

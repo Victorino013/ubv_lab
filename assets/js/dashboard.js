@@ -9,6 +9,8 @@
     const counter = document.getElementById('reservasVisibleCount');
     const countLabel = document.getElementById('reservasCountLabel');
     const clearLink = document.getElementById('limpiarFiltros');
+    const statusPillButtons = document.querySelectorAll('[data-filter-status]');
+    const statusInput = document.getElementById('filtroEstadoInput');
 
     let debounceTimer = null;
     let controller = null;
@@ -64,16 +66,18 @@
         }
 
         controller?.abort();
-        controller = new AbortController();
+        const activeController = new AbortController();
+        controller = activeController;
 
         form.classList.add('filter-loading');
+        tbody.classList.add('is-loading');
 
         try {
             const response = await fetch(`api/reservas.php?${query}`, {
                 method: 'GET',
                 credentials: 'same-origin',
                 cache: 'no-store',
-                signal: controller.signal,
+                signal: activeController.signal,
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest',
                     'Accept': 'text/html',
@@ -111,7 +115,10 @@
 
             window.ubvToast?.('No fue posible actualizar el listado.', 'danger');
         } finally {
-            form.classList.remove('filter-loading');
+            if (controller === activeController) {
+                form.classList.remove('filter-loading');
+                tbody.classList.remove('is-loading');
+            }
         }
     };
 
@@ -123,11 +130,8 @@
         window.clearTimeout(debounceTimer);
         debounceTimer = window.setTimeout(() => {
             render(buildParams());
-        }, 280);
+        }, 160);
     };
-
-    const statusPillButtons = document.querySelectorAll('[data-filter-status]');
-    const statusInput = document.getElementById('filtroEstadoInput');
 
     statusPillButtons.forEach((btn) => {
         btn.addEventListener('click', (event) => {

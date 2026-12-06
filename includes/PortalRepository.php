@@ -33,87 +33,99 @@ final class PortalRepository
         $scope = $actor ? RolePolicy::reservationScope($actor) : 'all';
         $actorId = (int) ($actor['id'] ?? 0);
 
-        $baseRow = $this->pdo->query(
-            "SELECT
-                (SELECT COUNT(*) FROM equipos) AS equipos_total,
-                (SELECT COUNT(*) FROM equipos WHERE estado = 'Disponible') AS equipos_disponibles,
-                (SELECT COUNT(*) FROM equipos WHERE estado = 'En uso') AS equipos_en_uso,
-                (SELECT COUNT(*) FROM equipos WHERE estado = 'Mantenimiento') AS equipos_mantenimiento,
-                (SELECT COUNT(*) FROM equipos WHERE estado = 'Fuera de servicio') AS equipos_fuera_servicio,
-                (SELECT COUNT(*) FROM categorias_equipo) AS categorias_total"
-        )->fetch();
+        $eqSub = "SELECT
+                COUNT(*) AS equipos_total,
+                COALESCE(SUM(CASE WHEN estado = 'Disponible' THEN 1 ELSE 0 END), 0) AS equipos_disponibles,
+                COALESCE(SUM(CASE WHEN estado = 'En uso' THEN 1 ELSE 0 END), 0) AS equipos_en_uso,
+                COALESCE(SUM(CASE WHEN estado = 'Mantenimiento' THEN 1 ELSE 0 END), 0) AS equipos_mantenimiento,
+                COALESCE(SUM(CASE WHEN estado = 'Fuera de servicio' THEN 1 ELSE 0 END), 0) AS equipos_fuera_servicio
+            FROM equipos";
+
+        $catSub = "SELECT COUNT(*) AS categorias_total FROM categorias_equipo";
 
         if ($scope === 'own' && $actorId > 0) {
-            $resRow = Database::fetchOne(
-                "SELECT
-                    COUNT(*) AS reservas_total,
-                    SUM(CASE WHEN estado_reserva = 'Activa' THEN 1 ELSE 0 END) AS reservas_activas,
-                    SUM(CASE WHEN estado_reserva = 'Finalizada' THEN 1 ELSE 0 END) AS finalizadas_total
-                 FROM reservas_laboratorio
-                 WHERE id_usuario = ?",
-                [$actorId],
-                $this->engine
-            );
-
-            $usuariosTotal = 0;
-            $usuariosActivos = 0;
+            $sql = "SELECT
+                    eq.equipos_total, eq.equipos_disponibles, eq.equipos_en_uso,
+                    eq.equipos_mantenimiento, eq.equipos_fuera_servicio,
+                    cat.categorias_total,
+                    res.reservas_total, res.reservas_activas, res.finalizadas_total,
+                    0 AS usuarios_total, 0 AS usuarios_activos
+                FROM ({$eqSub}) eq
+                CROSS JOIN ({$catSub}) cat
+                CROSS JOIN (
+                    SELECT
+                        COUNT(*) AS reservas_total,
+                        COALESCE(SUM(CASE WHEN estado_reserva = 'Activa' THEN 1 ELSE 0 END), 0) AS reservas_activas,
+                        COALESCE(SUM(CASE WHEN estado_reserva = 'Finalizada' THEN 1 ELSE 0 END), 0) AS finalizadas_total
+                    FROM reservas_laboratorio
+                    WHERE id_usuario = ?
+                ) res";
+            $row = Database::fetchOne($sql, [$actorId], $this->engine) ?? [];
         } elseif ($scope === 'docente' && $actorId > 0) {
-            $resRow = Database::fetchOne(
-                "SELECT
-                    COUNT(*) AS reservas_total,
-                    SUM(CASE WHEN r.estado_reserva = 'Activa' THEN 1 ELSE 0 END) AS reservas_activas,
-                    SUM(CASE WHEN r.estado_reserva = 'Finalizada' THEN 1 ELSE 0 END) AS finalizadas_total
-                 FROM reservas_laboratorio r
-                 INNER JOIN usuarios u ON u.id_usuario = r.id_usuario
-                 INNER JOIN roles rol ON rol.id_rol = u.id_rol
-                 WHERE r.id_usuario = ? OR LOWER(rol.nombre_rol) = 'estudiante'",
-                [$actorId],
-                $this->engine
-            );
-
-            $usrRow = $this->pdo->query(
-                "SELECT
-                    COUNT(*) AS usuarios_total,
-                    SUM(CASE WHEN u.bloqueado = FALSE THEN 1 ELSE 0 END) AS usuarios_activos
-                 FROM usuarios u
-                 INNER JOIN roles rol ON rol.id_rol = u.id_rol
-                 WHERE LOWER(rol.nombre_rol) = 'estudiante'"
-            )->fetch();
-
-            $usuariosTotal = (int) ($usrRow['usuarios_total'] ?? 0);
-            $usuariosActivos = (int) ($usrRow['usuarios_activos'] ?? 0);
+            $sql = "SELECT
+                    eq.equipos_total, eq.equipos_disponibles, eq.equipos_en_uso,
+                    eq.equipos_mantenimiento, eq.equipos_fuera_servicio,
+                    cat.categorias_total,
+                    res.reservas_total, res.reservas_activas, res.finalizadas_total,
+                    usr.usuarios_total, usr.usuarios_activos
+                FROM ({$eqSub}) eq
+                CROSS JOIN ({$catSub}) cat
+                CROSS JOIN (
+                    SELECT
+                        COUNT(*) AS reservas_total,
+                        COALESCE(SUM(CASE WHEN r.estado_reserva = 'Activa' THEN 1 ELSE 0 END), 0) AS reservas_activas,
+                        COALESCE(SUM(CASE WHEN r.estado_reserva = 'Finalizada' THEN 1 ELSE 0 END), 0) AS finalizadas_total
+                    FROM reservas_laboratorio r
+                    INNER JOIN usuarios u ON u.id_usuario = r.id_usuario
+                    INNER JOIN roles rol ON rol.id_rol = u.id_rol
+                    WHERE r.id_usuario = ? OR LOWER(rol.nombre_rol) = 'estudiante'
+                ) res
+                CROSS JOIN (
+                    SELECT
+                        COUNT(*) AS usuarios_total,
+                        COALESCE(SUM(CASE WHEN u.bloqueado = FALSE THEN 1 ELSE 0 END), 0) AS usuarios_activos
+                    FROM usuarios u
+                    INNER JOIN roles rol ON rol.id_rol = u.id_rol
+                    WHERE LOWER(rol.nombre_rol) = 'estudiante'
+                ) usr";
+            $row = Database::fetchOne($sql, [$actorId], $this->engine) ?? [];
         } else {
-            $resRow = $this->pdo->query(
-                "SELECT
-                    COUNT(*) AS reservas_total,
-                    SUM(CASE WHEN estado_reserva = 'Activa' THEN 1 ELSE 0 END) AS reservas_activas,
-                    SUM(CASE WHEN estado_reserva = 'Finalizada' THEN 1 ELSE 0 END) AS finalizadas_total
-                 FROM reservas_laboratorio"
-            )->fetch();
-
-            $usrRow = $this->pdo->query(
-                "SELECT
-                    COUNT(*) AS usuarios_total,
-                    SUM(CASE WHEN bloqueado = FALSE THEN 1 ELSE 0 END) AS usuarios_activos
-                 FROM usuarios"
-            )->fetch();
-
-            $usuariosTotal = (int) ($usrRow['usuarios_total'] ?? 0);
-            $usuariosActivos = (int) ($usrRow['usuarios_activos'] ?? 0);
+            $sql = "SELECT
+                    eq.equipos_total, eq.equipos_disponibles, eq.equipos_en_uso,
+                    eq.equipos_mantenimiento, eq.equipos_fuera_servicio,
+                    cat.categorias_total,
+                    res.reservas_total, res.reservas_activas, res.finalizadas_total,
+                    usr.usuarios_total, usr.usuarios_activos
+                FROM ({$eqSub}) eq
+                CROSS JOIN ({$catSub}) cat
+                CROSS JOIN (
+                    SELECT
+                        COUNT(*) AS reservas_total,
+                        COALESCE(SUM(CASE WHEN estado_reserva = 'Activa' THEN 1 ELSE 0 END), 0) AS reservas_activas,
+                        COALESCE(SUM(CASE WHEN estado_reserva = 'Finalizada' THEN 1 ELSE 0 END), 0) AS finalizadas_total
+                    FROM reservas_laboratorio
+                ) res
+                CROSS JOIN (
+                    SELECT
+                        COUNT(*) AS usuarios_total,
+                        COALESCE(SUM(CASE WHEN bloqueado = FALSE THEN 1 ELSE 0 END), 0) AS usuarios_activos
+                    FROM usuarios
+                ) usr";
+            $row = $this->pdo->query($sql)->fetch() ?: [];
         }
 
         return [
-            'usuarios_total' => $usuariosTotal,
-            'usuarios_activos' => $usuariosActivos,
-            'equipos_total' => (int) ($baseRow['equipos_total'] ?? 0),
-            'equipos_disponibles' => (int) ($baseRow['equipos_disponibles'] ?? 0),
-            'equipos_en_uso' => (int) ($baseRow['equipos_en_uso'] ?? 0),
-            'equipos_mantenimiento' => (int) ($baseRow['equipos_mantenimiento'] ?? 0),
-            'equipos_fuera_servicio' => (int) ($baseRow['equipos_fuera_servicio'] ?? 0),
-            'reservas_total' => (int) ($resRow['reservas_total'] ?? 0),
-            'reservas_activas' => (int) ($resRow['reservas_activas'] ?? 0),
-            'finalizadas_total' => (int) ($resRow['finalizadas_total'] ?? 0),
-            'categorias_total' => (int) ($baseRow['categorias_total'] ?? 0),
+            'usuarios_total' => (int) ($row['usuarios_total'] ?? 0),
+            'usuarios_activos' => (int) ($row['usuarios_activos'] ?? 0),
+            'equipos_total' => (int) ($row['equipos_total'] ?? 0),
+            'equipos_disponibles' => (int) ($row['equipos_disponibles'] ?? 0),
+            'equipos_en_uso' => (int) ($row['equipos_en_uso'] ?? 0),
+            'equipos_mantenimiento' => (int) ($row['equipos_mantenimiento'] ?? 0),
+            'equipos_fuera_servicio' => (int) ($row['equipos_fuera_servicio'] ?? 0),
+            'reservas_total' => (int) ($row['reservas_total'] ?? 0),
+            'reservas_activas' => (int) ($row['reservas_activas'] ?? 0),
+            'finalizadas_total' => (int) ($row['finalizadas_total'] ?? 0),
+            'categorias_total' => (int) ($row['categorias_total'] ?? 0),
         ];
     }
 
@@ -265,6 +277,52 @@ final class PortalRepository
         ";
 
         return $this->pdo->query($sql)->fetchAll();
+    }
+
+    /**
+     * Carga roles, categorías y días de la semana en una sola consulta UNION ALL
+     * (1 viaje de red en lugar de 3).
+     *
+     * @return array{roles: array, categorias: array, dias: array}
+     */
+    public function catalogosBase(): array
+    {
+        $sql = "
+            SELECT 'rol' AS tipo, id_rol AS id, nombre_rol AS nombre FROM roles
+            UNION ALL
+            SELECT 'categoria' AS tipo, id_categoria AS id, nombre_categoria AS nombre FROM categorias_equipo
+            UNION ALL
+            SELECT 'dia' AS tipo, id_dia AS id, nombre_dia AS nombre FROM dias_semana
+        ";
+
+        $rows = $this->pdo->query($sql)->fetchAll();
+        $roles = [];
+        $categorias = [];
+        $dias = [];
+
+        foreach ($rows as $row) {
+            $tipo = (string) ($row['tipo'] ?? '');
+            $id = (int) ($row['id'] ?? 0);
+            $nombre = (string) ($row['nombre'] ?? '');
+
+            if ($tipo === 'rol') {
+                $roles[] = ['id_rol' => $id, 'nombre_rol' => $nombre];
+            } elseif ($tipo === 'categoria') {
+                $categorias[] = ['id_categoria' => $id, 'nombre_categoria' => $nombre];
+            } elseif ($tipo === 'dia') {
+                $dias[] = ['id_dia' => $id, 'nombre_dia' => $nombre];
+            }
+        }
+
+        usort($roles, static fn (array $a, array $b): int => strcasecmp($a['nombre_rol'], $b['nombre_rol']));
+        usort($categorias, static fn (array $a, array $b): int => strcasecmp($a['nombre_categoria'], $b['nombre_categoria']));
+        usort($dias, static fn (array $a, array $b): int => $a['id_dia'] <=> $b['id_dia']);
+
+        return [
+            'roles' => $roles,
+            'categorias' => $categorias,
+            'dias' => $dias,
+        ];
     }
 
     public function roles(): array

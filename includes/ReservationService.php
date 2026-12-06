@@ -41,6 +41,38 @@ class ReservationService
     }
 
     /**
+     * Versión con ventana de enfriamiento en sesión para vistas de solo lectura (Panel, Reportes, filtros AJAX).
+     * Evita repetir consultas de verificación cada segundo o cada pulsación de tecla en entornos cloud.
+     */
+    public static function sincronizarSiCorresponde(?string $engine = null, int $ttlSeconds = 30): int
+    {
+        $canThrottle = PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE;
+        if ($canThrottle) {
+            $lastSync = (int) ($_SESSION['_last_exp_sync'] ?? 0);
+            if ($lastSync > 0 && (time() - $lastSync) < $ttlSeconds) {
+                return 0;
+            }
+        }
+
+        $affected = self::sincronizarVencimientos($engine);
+        if ($canThrottle) {
+            $_SESSION['_last_exp_sync'] = time();
+        }
+
+        return $affected;
+    }
+
+    /**
+     * Invalida la ventana de enfriamiento tras cualquier mutación de reservas o inventario.
+     */
+    public static function invalidarCacheVencimientos(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            unset($_SESSION['_last_exp_sync']);
+        }
+    }
+
+    /**
      * Finaliza reservas vencidas y sincroniza el estado 'Disponible' <-> 'En uso' de todos los equipos.
      * Verifica primero en modo solo lectura para evitar escrituras duales innecesarias.
      */
