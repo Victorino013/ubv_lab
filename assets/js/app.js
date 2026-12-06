@@ -77,6 +77,18 @@
                     rootEl.style.setProperty('--font-ui', payload.stack);
                     rootEl.style.setProperty('--bs-body-font-family', payload.stack);
                     rootEl.style.setProperty('--bs-font-sans-serif', payload.stack);
+                    if (payload.mono) {
+                        rootEl.style.setProperty('--font-mono', payload.mono);
+                    }
+                    if (payload.baseSize) {
+                        rootEl.style.setProperty('--font-size-base', payload.baseSize);
+                    }
+                    if (payload.lineHeight) {
+                        rootEl.style.setProperty('--font-lh', payload.lineHeight);
+                    }
+                    if (payload.headingScale) {
+                        rootEl.style.setProperty('--font-heading-scale', payload.headingScale);
+                    }
                 }
             } catch {
                 /* valor no JSON */

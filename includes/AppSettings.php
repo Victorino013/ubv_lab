@@ -136,18 +136,25 @@ final class AppSettings
             return $cookie;
         }
 
-        return defined('DEFAULT_FONT_KEY') ? DEFAULT_FONT_KEY : 'plus_jakarta';
+        return defined('DEFAULT_FONT_KEY') ? DEFAULT_FONT_KEY : 'ubuntu';
     }
 
     /**
-     * Especificación completa (label, css_stack, google_family, etc.) de una tipografía.
+     * Especificación completa (label, distro, css_stack, mono_stack, base_size, line_height, heading_scale).
      */
     public static function fontSpec(?string $fontKey = null): array
     {
+        $defaultKey = defined('DEFAULT_FONT_KEY') ? DEFAULT_FONT_KEY : 'ubuntu';
         $key = ($fontKey !== null && self::isValidFont($fontKey)) ? $fontKey : self::fontKey();
-        $spec = FUENTES_SISTEMA[$key] ?? FUENTES_SISTEMA['plus_jakarta'];
+        $spec = FUENTES_SISTEMA[$key] ?? FUENTES_SISTEMA[$defaultKey];
 
-        return array_merge(['key' => $key], $spec);
+        return array_merge([
+            'key' => $key,
+            'mono_stack' => '"Ubuntu Mono", "DejaVu Sans Mono", monospace',
+            'base_size' => '15.2px',
+            'line_height' => '1.48',
+            'heading_scale' => '1',
+        ], $spec);
     }
 
     /**
@@ -195,7 +202,7 @@ final class AppSettings
             if (!empty($active['google_family'])) {
                 $families[$active['google_family']] = true;
             }
-            $mono = FUENTES_SISTEMA['jetbrains_mono']['google_family'] ?? 'JetBrains+Mono:wght@400;500;600;700';
+            $mono = FUENTES_SISTEMA['ubuntu_mono']['google_family'] ?? 'Ubuntu+Mono:wght@400;700';
             $families[$mono] = true;
         }
 

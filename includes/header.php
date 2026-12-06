@@ -57,6 +57,10 @@ $navItems['settings'] = ['label' => 'Configuración', 'icon' => 'bi-sliders2', '
             --primary-rgb: <?= e($themeRgb) ?>;
             --on-primary: <?= e($onPrimary) ?>;
             --font-ui: <?= $fontSpec['css_stack'] ?>;
+            --font-mono: <?= $fontSpec['mono_stack'] ?>;
+            --font-size-base: <?= e($fontSpec['base_size']) ?>;
+            --font-lh: <?= e($fontSpec['line_height']) ?>;
+            --font-heading-scale: <?= e($fontSpec['heading_scale']) ?>;
             --bs-body-font-family: var(--font-ui);
             --bs-font-sans-serif: var(--font-ui);
         }

@@ -237,7 +237,7 @@ final class AuthService
             'sms_codigo_hash' => null,
             'sms_codigo_expira' => 0,
             'sms_codigo_enviado_en' => 0,
-            'sms_demo_code' => null,
+            'sms_whatsapp_url' => null,
         ];
 
         $_SESSION['recuperacion'] = $flow;
@@ -349,14 +349,15 @@ final class AuthService
             (string) $account['telefono'],
             $fullName,
             $code,
-            RECOVERY_CODE_TTL
+            RECOVERY_CODE_TTL,
+            (int) $account['id_usuario']
         );
 
         $_SESSION['recuperacion']['metodo'] = 'telefono';
         $_SESSION['recuperacion']['sms_codigo_hash'] = password_hash($code, PASSWORD_BCRYPT);
         $_SESSION['recuperacion']['sms_codigo_expira'] = $now + RECOVERY_CODE_TTL;
         $_SESSION['recuperacion']['sms_codigo_enviado_en'] = $now;
-        $_SESSION['recuperacion']['sms_demo_code'] = $delivery['demo_code'];
+        $_SESSION['recuperacion']['sms_whatsapp_url'] = $delivery['whatsapp_url'] ?? null;
 
         return $delivery;
     }
@@ -398,7 +399,7 @@ final class AuthService
             $_SESSION['recuperacion']['verificado'] = true;
             $_SESSION['recuperacion']['codigo_hash'] = null;
             $_SESSION['recuperacion']['sms_codigo_hash'] = null;
-            $_SESSION['recuperacion']['sms_demo_code'] = null;
+            $_SESSION['recuperacion']['sms_whatsapp_url'] = null;
             return;
         }
 
@@ -430,7 +431,7 @@ final class AuthService
         if (time() > $expiresAt) {
             $_SESSION['recuperacion']['sms_codigo_hash'] = null;
             $_SESSION['recuperacion']['sms_codigo_expira'] = 0;
-            $_SESSION['recuperacion']['sms_demo_code'] = null;
+            $_SESSION['recuperacion']['sms_whatsapp_url'] = null;
             throw new InvalidArgumentException('El código telefónico ha expirado. Solicite uno nuevo.');
         }
 
@@ -443,7 +444,7 @@ final class AuthService
             $_SESSION['recuperacion']['verificado'] = true;
             $_SESSION['recuperacion']['codigo_hash'] = null;
             $_SESSION['recuperacion']['sms_codigo_hash'] = null;
-            $_SESSION['recuperacion']['sms_demo_code'] = null;
+            $_SESSION['recuperacion']['sms_whatsapp_url'] = null;
             return;
         }
 
@@ -487,7 +488,7 @@ final class AuthService
             $_SESSION['recuperacion']['verificado'] = true;
             $_SESSION['recuperacion']['codigo_hash'] = null;
             $_SESSION['recuperacion']['sms_codigo_hash'] = null;
-            $_SESSION['recuperacion']['sms_demo_code'] = null;
+            $_SESSION['recuperacion']['sms_whatsapp_url'] = null;
             return;
         }
 
@@ -584,9 +585,11 @@ final class AuthService
         $smsCodeActive = !empty($flow['sms_codigo_hash']) && $smsCodeExpiresIn > 0;
         $smsSentAt = (int) ($flow['sms_codigo_enviado_en'] ?? 0);
         $smsResendWait = $smsSentAt > 0 ? max(0, RECOVERY_RESEND_COOLDOWN - ($nowTs - $smsSentAt)) : 0;
-        $smsMode = SmsService::activeMode();
-        $smsDemoCode = ($smsCodeActive && $smsMode === 'demo' && !empty($flow['sms_demo_code']))
-            ? (string) $flow['sms_demo_code']
+        $accountUserId = $account !== null ? (int) $account['id_usuario'] : null;
+        $smsReady = SmsService::isConfigured($accountUserId);
+        $smsProvider = SmsService::effectiveProvider($accountUserId);
+        $smsWhatsappUrl = ($smsCodeActive && !empty($flow['sms_whatsapp_url']))
+            ? (string) $flow['sms_whatsapp_url']
             : null;
 
         return [
@@ -607,9 +610,10 @@ final class AuthService
             'sms_code_expires_in' => $smsCodeExpiresIn,
             'sms_code_active' => $smsCodeActive,
             'sms_resend_wait' => $smsResendWait,
-            'sms_mode' => $smsMode,
-            'sms_provider_label' => SmsService::providerLabel($smsMode),
-            'sms_demo_code' => $smsDemoCode,
+            'sms_ready' => $smsReady,
+            'sms_provider' => $smsProvider,
+            'sms_provider_label' => SmsService::providerLabel($smsProvider),
+            'sms_whatsapp_url' => $smsWhatsappUrl,
         ];
     }
 

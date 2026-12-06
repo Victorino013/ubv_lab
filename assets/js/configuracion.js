@@ -189,46 +189,65 @@
                 key,
                 label: form.getAttribute('data-font-label') || key,
                 stack: form.getAttribute('data-font-stack') || '',
+                mono: form.getAttribute('data-font-mono') || '',
+                baseSize: form.getAttribute('data-font-size') || '15.2px',
+                lineHeight: form.getAttribute('data-font-lh') || '1.48',
+                headingScale: form.getAttribute('data-font-heading') || '1',
             };
         };
 
-        const applyFontVisual = (key, stack, label) => {
-            if (stack) {
-                root.style.setProperty('--font-ui', stack);
-                root.style.setProperty('--bs-body-font-family', stack);
-                root.style.setProperty('--bs-font-sans-serif', stack);
+        const applyFontVisual = (meta) => {
+            if (!meta) {
+                return;
             }
-            root.setAttribute('data-font', key);
+            if (meta.stack) {
+                root.style.setProperty('--font-ui', meta.stack);
+                root.style.setProperty('--bs-body-font-family', meta.stack);
+                root.style.setProperty('--bs-font-sans-serif', meta.stack);
+            }
+            if (meta.mono) {
+                root.style.setProperty('--font-mono', meta.mono);
+            }
+            if (meta.baseSize) {
+                root.style.setProperty('--font-size-base', meta.baseSize);
+            }
+            if (meta.lineHeight) {
+                root.style.setProperty('--font-lh', meta.lineHeight);
+            }
+            if (meta.headingScale) {
+                root.style.setProperty('--font-heading-scale', meta.headingScale);
+            }
+            root.setAttribute('data-font', meta.key);
 
-            if (previewFont && label) {
-                previewFont.textContent = label;
+            if (previewFont && meta.label) {
+                previewFont.textContent = meta.label;
             }
-            if (activeFontBadge && label) {
-                activeFontBadge.textContent = label;
+            if (activeFontBadge && meta.label) {
+                activeFontBadge.textContent = meta.label;
             }
 
             fontForms.forEach((form) => {
                 const btn = form.querySelector('.font-card');
-                const matches = form.getAttribute('data-font-key') === key;
+                const matches = form.getAttribute('data-font-key') === meta.key;
                 btn?.classList.toggle('active', matches);
                 btn?.setAttribute('aria-pressed', matches ? 'true' : 'false');
             });
         };
 
-        const persistFont = async (fontKey, stack, label) => {
-            if (savingFont) {
+        const persistFont = async (meta) => {
+            if (savingFont || !meta?.key) {
                 return;
             }
 
             const prevMeta = findFontMeta(savedFont);
-            applyFontVisual(fontKey, stack, label);
+            applyFontVisual(meta);
             savingFont = true;
 
             try {
                 const body = new URLSearchParams({
                     _csrf: csrf,
                     accion: 'guardar_fuente',
-                    fuente: fontKey,
+                    fuente: meta.key,
                 });
 
                 const response = await fetch(saveUrl, {
@@ -253,17 +272,23 @@
                     throw new Error(data?.mensaje || 'No fue posible guardar la tipografía.');
                 }
 
-                savedFont = data.fuente || fontKey;
+                const confirmed = {
+                    key: data.fuente || meta.key,
+                    label: data.label || meta.label,
+                    stack: data.css_stack || meta.stack,
+                    mono: data.mono_stack || meta.mono,
+                    baseSize: data.base_size || meta.baseSize,
+                    lineHeight: data.line_height || meta.lineHeight,
+                    headingScale: data.heading_scale || meta.headingScale,
+                };
+
+                savedFont = confirmed.key;
                 app.dataset.currentFont = savedFont;
-                applyFontVisual(savedFont, data.css_stack || stack, data.label || label);
+                applyFontVisual(confirmed);
 
                 document.cookie = `ubv_font_family=${encodeURIComponent(savedFont)}; path=/; max-age=31536000; SameSite=Lax`;
                 try {
-                    window.localStorage.setItem('ubv_font_family', JSON.stringify({
-                        key: savedFont,
-                        stack: data.css_stack || stack,
-                        label: data.label || label,
-                    }));
+                    window.localStorage.setItem('ubv_font_family', JSON.stringify(confirmed));
                 } catch {
                     /* almacenamiento bloqueado */
                 }
@@ -271,7 +296,7 @@
                 window.ubvToast?.(data.mensaje || 'Tipografía actualizada.', 'success');
             } catch (error) {
                 if (prevMeta) {
-                    applyFontVisual(prevMeta.key, prevMeta.stack, prevMeta.label);
+                    applyFontVisual(prevMeta);
                 }
                 window.ubvToast?.(error?.message || 'No fue posible guardar la tipografía.', 'danger');
             } finally {
@@ -283,10 +308,9 @@
             form.addEventListener('submit', (event) => {
                 event.preventDefault();
                 const key = form.getAttribute('data-font-key') || '';
-                const stack = form.getAttribute('data-font-stack') || '';
-                const label = form.getAttribute('data-font-label') || key;
-                if (key) {
-                    persistFont(key, stack, label);
+                const meta = findFontMeta(key);
+                if (meta) {
+                    persistFont(meta);
                 }
             });
         });
@@ -295,21 +319,29 @@
     }
 
     /* ------------------------------------------------------------
-       2. Selector dinámico de campos para Pasarela SMS (Sesión y sistema)
+       2. Selector dinámico de campos para Canal WhatsApp / SMS
        ------------------------------------------------------------ */
     const smsProviderSelect = document.getElementById('sms_provider');
+    const smsGreenapiFields = document.getElementById('smsGreenapiFields');
+    const smsWhatsappDirectInfo = document.getElementById('smsWhatsappDirectInfo');
+    const smsCallmebotFields = document.getElementById('smsCallmebotFields');
+    const smsVonageFields = document.getElementById('smsVonageFields');
+    const smsInfobipFields = document.getElementById('smsInfobipFields');
     const smsTwilioFields = document.getElementById('smsTwilioFields');
     const smsWebhookFields = document.getElementById('smsWebhookFields');
-    const smsDemoInfo = document.getElementById('smsDemoInfo');
 
     const syncSmsFields = () => {
         if (!smsProviderSelect) {
             return;
         }
         const val = smsProviderSelect.value;
+        smsGreenapiFields?.classList.toggle('d-none', val !== 'greenapi');
+        smsWhatsappDirectInfo?.classList.toggle('d-none', val !== 'whatsapp_direct');
+        smsCallmebotFields?.classList.toggle('d-none', val !== 'callmebot');
+        smsVonageFields?.classList.toggle('d-none', val !== 'vonage');
+        smsInfobipFields?.classList.toggle('d-none', val !== 'infobip');
         smsTwilioFields?.classList.toggle('d-none', val !== 'twilio');
         smsWebhookFields?.classList.toggle('d-none', val !== 'webhook');
-        smsDemoInfo?.classList.toggle('d-none', val !== 'demo');
     };
 
     if (smsProviderSelect) {

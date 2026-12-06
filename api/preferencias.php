@@ -55,8 +55,12 @@ try {
             'fuente' => $spec['key'],
             'label' => $spec['label'],
             'css_stack' => $spec['css_stack'],
+            'mono_stack' => $spec['mono_stack'],
+            'base_size' => $spec['base_size'],
+            'line_height' => $spec['line_height'],
+            'heading_scale' => $spec['heading_scale'],
             'google_href' => AppSettings::googleFontsHref($spec['key'], true),
-            'mensaje' => 'Tipografía "' . $spec['label'] . '" aplicada a todo el sistema (incluyendo Login, Registro y Recuperar).',
+            'mensaje' => 'Tipografía Linux "' . $spec['label'] . '" aplicada a todo el sistema (incluyendo Login, Registro y Recuperar).',
         ]);
     }
 

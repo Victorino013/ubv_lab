@@ -114,23 +114,40 @@ $test('Helpers: contraste WCAG, tema, normalización de identificadores y valida
     $assert(password_valida('Clave1') && !password_valida('sololetas'), 'Validador de contraseña');
     $assert(telefono_valido('04141234567') && !telefono_valido('02121234567'), 'Validador de teléfono móvil');
 
-    // Tipografía global, SMSService E.164/híbrido y QrCodeService nativo
-    $assert(AppSettings::isValidFont('merriweather') && !AppSettings::isValidFont('inexistente'), 'Catálogo de tipografías');
-    $hrefSingle = AppSettings::googleFontsHref('poppins', false);
-    $hrefAll = AppSettings::googleFontsHref('poppins', true);
-    $assert(str_contains($hrefSingle, 'Poppins') && str_contains($hrefSingle, 'JetBrains+Mono'), 'Google Fonts carga fuente activa + mono');
-    $assert(str_contains($hrefAll, 'Merriweather') && str_contains($hrefAll, 'Space+Grotesk'), 'Google Fonts catálogo completo');
+    // Tipografía exclusiva Linux, SmsService en la nube (Vonage/Infobip/Twilio/Webhook) y QrCodeService nativo
+    $assert(AppSettings::isValidFont('ubuntu') && AppSettings::isValidFont('libertinus_serif') && AppSettings::isValidFont('ubuntu_mono'), 'Catálogo exclusivo de fuentes Linux');
+    $assert(!AppSettings::isValidFont('merriweather') && !AppSettings::isValidFont('poppins'), 'Fuentes no-Linux excluidas');
+    $hrefSingle = AppSettings::googleFontsHref('cantarell', false);
+    $hrefAll = AppSettings::googleFontsHref('cantarell', true);
+    $assert(str_contains($hrefSingle, 'Cantarell') && str_contains($hrefSingle, 'Ubuntu+Mono'), 'Google Fonts carga fuente Linux activa + mono');
+    $assert(str_contains($hrefAll, 'Libertinus+Serif') && str_contains($hrefAll, 'Noto+Serif') && str_contains($hrefAll, 'Fira+Sans'), 'Google Fonts catálogo Linux completo');
 
     $assert(SmsService::toE164('04141234567', '+58') === '+584141234567', 'Conversión E.164 Venezuela');
     $capturedSms = [];
-    SmsService::setConfigOverride(['provider' => 'demo', 'country_code' => '+58']);
+    SmsService::setConfigOverride(['provider' => 'whatsapp_direct', 'country_code' => '+58']);
+    try {
+        $assert(SmsService::isConfigured(), 'WhatsApp directo debe estar listo sin configuración');
+        $waRes = SmsService::sendRecoveryCode('04141234567', 'Víctor', '654321');
+        $assert(
+            $waRes['provider'] === 'whatsapp_direct'
+            && is_string($waRes['whatsapp_url'])
+            && str_starts_with($waRes['whatsapp_url'], 'https://wa.me/584141234567?text=')
+            && str_contains($waRes['whatsapp_url'], '654321'),
+            'WhatsApp directo construye enlace wa.me válido con código OTP'
+        );
+    } finally {
+        SmsService::setConfigOverride(null);
+    }
+
+    SmsService::setConfigOverride(['provider' => 'callmebot', 'callmebot_apikey' => '1234567', 'country_code' => '+58']);
     SmsService::setTransport(static function (array $cfg, string $e164, string $code, string $message) use (&$capturedSms): void {
         $capturedSms[] = compact('e164', 'code', 'message');
     });
     try {
+        $assert(SmsService::isConfigured(), 'SmsService CallMeBot debe reportarse configurado');
         $res = SmsService::sendRecoveryCode('04141234567', 'Víctor', '654321');
-        $assert($res['mode'] === 'demo' && $res['demo_code'] === '654321', 'SmsService modo demo retorna código y metadata');
-        $assert(count($capturedSms) === 1 && $capturedSms[0]['e164'] === '+584141234567', 'SmsService invoca transporte con E.164');
+        $assert($res['provider'] === 'callmebot' && $res['e164'] === '+584141234567' && $res['whatsapp_url'] === null, 'CallMeBot envía automáticamente sin enlace wa.me');
+        $assert(count($capturedSms) === 1 && str_contains($capturedSms[0]['message'], '654321'), 'SmsService entrega el código real al transporte');
     } finally {
         SmsService::setTransport(null);
         SmsService::setConfigOverride(null);
@@ -225,24 +242,31 @@ $test('AuthService + MailerService: login, bloqueo, recuperación OTP con adapta
         $assert((int) $hydrated['id'] === $tempUserId, 'Login exitoso tras recuperación OTP por correo');
         AuthService::destroySession(false);
 
-        // Recuperación por código SMS buscando directamente por teléfono (+58)
-        SmsService::setConfigOverride(['provider' => 'demo', 'country_code' => '+58']);
+        // Recuperación por código SMS real buscando directamente por teléfono (+58) con adaptador en memoria
+        $sentSmsCodes = [];
+        SmsService::setConfigOverride(['provider' => 'vonage', 'vonage_api_key' => 'a1b2c3d4', 'vonage_api_secret' => 'secret123456', 'country_code' => '+58']);
+        SmsService::setTransport(static function (array $cfg, string $e164, string $code, string $message) use (&$sentSmsCodes): void {
+            $sentSmsCodes[] = compact('e164', 'code', 'message');
+        });
         try {
             $smsFlow = AuthService::iniciarRecuperacion('+58 412-9911223');
             $assert($smsFlow['metodo'] === 'telefono', 'Buscar por teléfono debe preseleccionar método SMS');
             $delivery = AuthService::enviarCodigoTelefono();
-            $assert(!empty($delivery['demo_code']) && codigo_verificacion_valido((string) $delivery['demo_code']), 'enviarCodigoTelefono genera OTP de 6 dígitos');
+            $assert($delivery['e164'] === '+584129911223' && count($sentSmsCodes) === 1, 'enviarCodigoTelefono despacha SMS real al E.164');
+            $smsOtp = (string) $sentSmsCodes[0]['code'];
+            $assert(codigo_verificacion_valido($smsOtp), 'Código SMS enviado debe ser de 6 dígitos');
             $assertThrows(InvalidArgumentException::class, static fn () => AuthService::enviarCodigoTelefono(), 'Espere');
 
-            $wrongSms = $delivery['demo_code'] === '000000' ? '111111' : '000000';
+            $wrongSms = $smsOtp === '000000' ? '111111' : '000000';
             $assertThrows(InvalidArgumentException::class, static fn () => AuthService::verificarCodigoTelefono($wrongSms), 'incorrecto');
-            AuthService::verificarCodigoTelefono((string) $delivery['demo_code']);
+            AuthService::verificarCodigoTelefono($smsOtp);
             $assert(AuthService::estadoRecuperacion()['step'] === 3, 'Paso 3 alcanzado tras verificar OTP SMS');
             AuthService::restablecerClaveRecuperacion('SmsClave9', 'SmsClave9');
             $hydratedSms = AuthService::authenticate($tempCedula, 'SmsClave9');
             $assert((int) $hydratedSms['id'] === $tempUserId, 'Login exitoso tras recuperación OTP SMS');
             AuthService::destroySession(false);
         } finally {
+            SmsService::setTransport(null);
             SmsService::setConfigOverride(null);
         }
         $assert($_SESSION === [], 'destroySession limpia $_SESSION');

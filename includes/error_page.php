@@ -8,8 +8,12 @@ $themeRgb = '13, 110, 253';
 $onPrimary = function_exists('color_contraste_texto') ? color_contraste_texto($themeColor) : '#ffffff';
 $themeMode = function_exists('theme_mode') ? theme_mode() : 'dark';
 $fontSpec = class_exists('AppSettings') ? AppSettings::fontSpec() : [
-    'key' => 'plus_jakarta',
-    'css_stack' => '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    'key' => 'ubuntu',
+    'css_stack' => '"Ubuntu", "DejaVu Sans", sans-serif',
+    'mono_stack' => '"Ubuntu Mono", "DejaVu Sans Mono", monospace',
+    'base_size' => '15.2px',
+    'line_height' => '1.48',
+    'heading_scale' => '1',
 ];
 $fontGoogleHref = class_exists('AppSettings') ? AppSettings::googleFontsHref($fontSpec['key'], false) : '';
 ?>
@@ -26,13 +30,17 @@ $fontGoogleHref = class_exists('AppSettings') ? AppSettings::googleFontsHref($fo
     <?php endif; ?>
     <link rel="stylesheet" href="assets/vendor/bootstrap/bootstrap.min.css">
     <link rel="stylesheet" href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="assets/css/app.css?v=<?= e(defined('APP_ASSET_VERSION') ? APP_ASSET_VERSION : '5.1.0') ?>">
+    <link rel="stylesheet" href="assets/css/app.css?v=<?= e(defined('APP_ASSET_VERSION') ? APP_ASSET_VERSION : '5.2.0') ?>">
     <style>
         :root {
             --primary-color: <?= e($themeColor) ?>;
             --primary-rgb: <?= e($themeRgb) ?>;
             --on-primary: <?= e($onPrimary) ?>;
             --font-ui: <?= $fontSpec['css_stack'] ?>;
+            --font-mono: <?= $fontSpec['mono_stack'] ?>;
+            --font-size-base: <?= e($fontSpec['base_size']) ?>;
+            --font-lh: <?= e($fontSpec['line_height']) ?>;
+            --font-heading-scale: <?= e($fontSpec['heading_scale']) ?>;
             --bs-body-font-family: var(--font-ui);
             --bs-font-sans-serif: var(--font-ui);
         }

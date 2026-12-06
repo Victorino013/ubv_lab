@@ -282,39 +282,43 @@ $pctFuera = $equiposTotal > 0 ? round(($equiposFuera / $equiposTotal) * 100, 2) 
 <div class="bento-grid">
     <article class="bento-card bento-hero">
         <div class="bento-content">
-            <div class="d-flex align-items-center justify-content-between gap-2">
-                <?php if ($reservasActivas > 0): ?>
-                    <span class="bento-tag"><span class="status-dot-pulse" aria-hidden="true"></span> En curso</span>
-                <?php else: ?>
-                    <span class="bento-tag is-idle"><span class="status-dot-idle" aria-hidden="true"></span> Sin sesiones en curso</span>
-                <?php endif; ?>
-                <button class="btn btn-sm btn-outline-primary hero-cta-btn" type="button"
-                        data-bs-toggle="modal" data-bs-target="#modalNuevaReserva">
-                    <i class="bi bi-calendar-plus me-1" aria-hidden="true"></i> Nueva reserva
-                </button>
-            </div>
-            <div>
-                <div class="bento-metric-group">
-                    <span class="bento-value"><?= $reservasActivas ?></span>
-                    <span class="bento-title">
+            <div class="bento-card-header justify-content-between">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <span class="bento-icon-badge text-primary"><i class="bi bi-calendar2-check" aria-hidden="true"></i></span>
+                    <span class="bento-card-label">
                         <?php if (RolePolicy::isEstudiante()): ?>
-                            Mis reservas activas
+                            Mis reservas
                         <?php elseif (RolePolicy::isDocente()): ?>
-                            Reservas activas (Académico)
+                            Reservas académicas
                         <?php else: ?>
-                            Reservas activas
+                            Reservas
                         <?php endif; ?>
                     </span>
                 </div>
-                <div class="bento-subtext">
-                    <?php if (RolePolicy::isEstudiante()): ?>
-                        Cupo activo: <?= $reservasActivas ?> / <?= (int) $maxActivasReserva ?> · <?= (int) $kpis['reservas_total'] ?> en tu historial
-                    <?php elseif (RolePolicy::isDocente()): ?>
-                        Tus reservas y las de estudiantes · <?= (int) $kpis['reservas_total'] ?> en total
-                    <?php else: ?>
-                        Sesiones activas del laboratorio · <?= (int) $kpis['reservas_total'] ?> reservas en total
-                    <?php endif; ?>
+                <?php if ($reservasActivas > 0): ?>
+                    <span class="bento-tag"><span class="status-dot-pulse" aria-hidden="true"></span> En curso</span>
+                <?php else: ?>
+                    <span class="bento-tag is-idle"><span class="status-dot-idle" aria-hidden="true"></span> Sin sesiones</span>
+                <?php endif; ?>
+            </div>
+            <div class="bento-metric-single">
+                <div class="bento-metric-group">
+                    <span class="bento-value"><?= $reservasActivas ?></span>
+                    <span class="bento-title">activas</span>
                 </div>
+                <span class="bento-subtext">
+                    <?php if (RolePolicy::isEstudiante()): ?>
+                        Cupo: <?= $reservasActivas ?> / <?= (int) $maxActivasReserva ?> activas
+                    <?php elseif (RolePolicy::isDocente()): ?>
+                        Propias y de estudiantes
+                    <?php else: ?>
+                        Sesiones activas del laboratorio
+                    <?php endif; ?>
+                </span>
+            </div>
+            <div class="bento-footer-stat">
+                <span class="bento-subtext">Historial</span>
+                <span class="bento-pill"><?= (int) $kpis['reservas_total'] ?> total</span>
             </div>
         </div>
     </article>
@@ -410,11 +414,11 @@ $pctFuera = $equiposTotal > 0 ? round(($equiposFuera / $equiposTotal) * 100, 2) 
                 <span class="bento-card-label">Turno activo</span>
             </div>
             <div class="bento-metric-single">
-                <span class="bento-value" style="font-size: 1.45rem; letter-spacing: -.02em;"><?= e($turnoActivo) ?></span>
+                <span class="bento-value bento-value-text"><?= e($turnoActivo) ?></span>
                 <span class="bento-subtext"><?= e($horarioTurno) ?></span>
             </div>
             <div class="bento-footer-stat">
-                <span class="bento-subtext"><?= $enServicio ? 'En servicio' : 'Laboratorio en pausa' ?></span>
+                <span class="bento-subtext"><?= $enServicio ? 'En servicio' : 'En pausa' ?></span>
                 <span class="bento-pill"><?= count($sections) ?> secciones</span>
             </div>
         </div>

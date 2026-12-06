@@ -43,10 +43,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
             case 'enviar_codigo_telefono':
                 $delivery = AuthService::enviarCodigoTelefono();
-                if (($delivery['mode'] ?? 'demo') === 'demo') {
-                    flash('info', 'Código SMS generado para ' . ($delivery['masked_phone'] ?? '') . ' (Modo demostración).');
+                if (!empty($delivery['whatsapp_url'])) {
+                    flash('success', 'Código de 6 dígitos listo para tu WhatsApp (' . ($delivery['masked_phone'] ?? '') . '). Pulsa el botón verde para abrir el mensaje.');
+                } elseif (SmsService::isWhatsappProvider($delivery['provider'] ?? null)) {
+                    flash('success', 'Código de 6 dígitos enviado automáticamente a tu WhatsApp (' . ($delivery['masked_phone'] ?? '') . ').');
                 } else {
-                    flash('success', 'Código SMS de 6 dígitos enviado a ' . ($delivery['masked_phone'] ?? '') . '. Revise sus mensajes.');
+                    flash('success', 'Código de 6 dígitos enviado al teléfono ' . ($delivery['masked_phone'] ?? '') . '. Revise sus mensajes.');
                 }
                 redirect('recuperar.php');
 
@@ -106,9 +108,10 @@ try {
         'sms_code_expires_in' => 0,
         'sms_code_active' => false,
         'sms_resend_wait' => 0,
-        'sms_mode' => 'demo',
-        'sms_provider_label' => 'Modo Demostración',
-        'sms_demo_code' => null,
+        'sms_ready' => false,
+        'sms_provider' => 'whatsapp_direct',
+        'sms_provider_label' => 'WhatsApp directo',
+        'sms_whatsapp_url' => null,
     ];
 }
 
@@ -129,13 +132,17 @@ $maskedPhone = (string) ($state['masked_phone'] ?? '');
 $smsCodeExpiresIn = (int) ($state['sms_code_expires_in'] ?? 0);
 $smsCodeActive = (bool) ($state['sms_code_active'] ?? false);
 $smsResendWait = (int) ($state['sms_resend_wait'] ?? 0);
-$smsMode = (string) ($state['sms_mode'] ?? 'demo');
-$smsProviderLabel = (string) ($state['sms_provider_label'] ?? 'Modo Demostración');
-$smsDemoCode = $state['sms_demo_code'] ?? null;
+$smsReady = (bool) ($state['sms_ready'] ?? false);
+$smsProvider = (string) ($state['sms_provider'] ?? 'whatsapp_direct');
+$smsProviderLabel = (string) ($state['sms_provider_label'] ?? 'WhatsApp directo');
+$smsWhatsappUrl = $state['sms_whatsapp_url'] ?? null;
+$isWhatsappChannel = SmsService::isWhatsappProvider($smsProvider);
 
 $activeOtpCountdown = ($step === 2 && $activeMethod === 'codigo' && $codeActive)
     || ($step === 2 && $activeMethod === 'telefono' && $smsCodeActive);
-$resendDefaultText = $activeMethod === 'telefono' ? 'Reenviar código SMS' : 'Reenviar código al correo';
+$resendDefaultText = $activeMethod === 'telefono'
+    ? ($isWhatsappChannel ? 'Generar nuevo código para WhatsApp' : 'Reenviar código al teléfono')
+    : 'Reenviar código al correo';
 
 if ($error !== '') {
     flash('danger', $error);
@@ -167,7 +174,7 @@ require __DIR__ . '/includes/auth_header.php';
                        value="<?= e($identifierInput) ?>" minlength="6" maxlength="100"
                        placeholder="Ej. 12345678, correo@ubv.edu.ve o 04141234567" autofocus>
             </div>
-            <div class="form-text">Podrá verificar su identidad mediante pregunta secreta, código al correo o código SMS a su teléfono.</div>
+            <div class="form-text">Podrá verificar su identidad mediante pregunta secreta, código al correo o código por WhatsApp a su teléfono.</div>
         </div>
 
         <button class="btn btn-primary w-100" type="submit">
@@ -272,8 +279,8 @@ require __DIR__ . '/includes/auth_header.php';
                         <input type="hidden" name="accion" value="cambiar_metodo">
                         <input type="hidden" name="metodo" value="telefono">
                         <button type="submit" class="recovery-method-btn<?= $activeMethod === 'telefono' ? ' active' : '' ?>">
-                            <i class="bi bi-phone-vibrate-fill" aria-hidden="true"></i>
-                            <span>Teléfono SMS</span>
+                            <i class="bi <?= $isWhatsappChannel ? 'bi-whatsapp' : 'bi-phone-vibrate-fill' ?>" aria-hidden="true"></i>
+                            <span><?= $isWhatsappChannel ? 'WhatsApp' : 'Teléfono' ?></span>
                         </button>
                     </form>
                 <?php endif; ?>
@@ -348,40 +355,28 @@ require __DIR__ . '/includes/auth_header.php';
             <?php endif; ?>
 
         <?php elseif ($activeMethod === 'telefono'): ?>
-            <!-- MÉTODO C: Código OTP de 6 dígitos al número telefónico (SMS) -->
+            <!-- MÉTODO C: Código OTP de 6 dígitos al teléfono (WhatsApp / SMS) -->
             <div class="security-question">
-                <i class="bi bi-phone-vibrate-fill" aria-hidden="true"></i>
+                <i class="bi <?= $isWhatsappChannel ? 'bi-whatsapp' : 'bi-phone-vibrate-fill' ?>" aria-hidden="true"></i>
                 <div>
-                    <div>Código SMS al teléfono <strong><?= e($maskedPhone) ?></strong></div>
+                    <div>Código por <?= $isWhatsappChannel ? 'WhatsApp' : 'SMS' ?> a <strong><?= e($maskedPhone) ?></strong></div>
                     <small class="text-muted d-block">
                         <?php if ($smsCodeActive): ?>
-                            Vigente durante <strong id="otpExpireClock" data-seconds="<?= $smsCodeExpiresIn ?>"><?= sprintf('%02d:%02d', intdiv($smsCodeExpiresIn, 60), $smsCodeExpiresIn % 60) ?></strong> · <?= e($smsProviderLabel) ?>
+                            Vigente durante <strong id="otpExpireClock" data-seconds="<?= $smsCodeExpiresIn ?>"><?= sprintf('%02d:%02d', intdiv($smsCodeExpiresIn, 60), $smsCodeExpiresIn % 60) ?></strong>
                         <?php else: ?>
-                            Enviaremos un código SMS de 6 dígitos válido por <?= (int) ceil(RECOVERY_CODE_TTL / 60) ?> minutos · <?= e($smsProviderLabel) ?>.
+                            <?= $smsProvider === 'whatsapp_direct'
+                                ? 'Generaremos un código de 6 dígitos válido por ' . (int) ceil(RECOVERY_CODE_TTL / 60) . ' minutos y abriremos WhatsApp directo hacia tu número.'
+                                : 'Enviaremos un código de 6 dígitos válido por ' . (int) ceil(RECOVERY_CODE_TTL / 60) . ' minutos a tu ' . ($isWhatsappChannel ? 'WhatsApp.' : 'teléfono.') ?>
                         <?php endif; ?>
                     </small>
                 </div>
             </div>
 
-            <?php if ($smsCodeActive && $smsMode === 'demo' && is_string($smsDemoCode) && $smsDemoCode !== ''): ?>
-                <div class="sms-demo-card" role="status" aria-live="polite">
-                    <div class="sms-demo-head">
-                        <span><i class="bi bi-chat-left-dots-fill me-1" aria-hidden="true"></i> SMS recibido · Modo demostración</span>
-                        <span><?= e($maskedPhone) ?></span>
-                    </div>
-                    <div class="sms-demo-body">
-                        <span class="sms-demo-code" id="smsDemoCodeValue"><?= e($smsDemoCode) ?></span>
-                        <div class="d-flex gap-2">
-                            <button type="button" class="btn btn-sm btn-light" data-copy-text="<?= e($smsDemoCode) ?>" data-copy-message="Código SMS copiado.">
-                                <i class="bi bi-clipboard me-1" aria-hidden="true"></i> Copiar
-                            </button>
-                            <button type="button" class="btn btn-sm btn-primary" id="btnAutofillSms" data-sms-code="<?= e($smsDemoCode) ?>">
-                                <i class="bi bi-input-cursor-text me-1" aria-hidden="true"></i> Usar
-                            </button>
-                        </div>
-                    </div>
-                    <div class="form-text mt-2 mb-0">
-                        Para enviar SMS reales a líneas celulares, el administrador puede activar <strong>Twilio</strong> o una pasarela <strong>Webhook</strong> en Configuración → Sesión y sistema.
+            <?php if (!$smsReady): ?>
+                <div class="app-alert alert-warning mb-3" role="alert">
+                    <div class="app-alert-content">
+                        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                        <span>El proveedor telefónico configurado aún no tiene credenciales completas en <strong>Configuración → Sesión y sistema</strong>.</span>
                     </div>
                 </div>
             <?php endif; ?>
@@ -391,31 +386,43 @@ require __DIR__ . '/includes/auth_header.php';
                     <?= csrf_field() ?>
                     <input type="hidden" name="accion" value="enviar_codigo_telefono">
 
-                    <button class="btn btn-primary w-100" type="submit">
-                        <i class="bi bi-chat-square-text-fill me-1" aria-hidden="true"></i>
-                        Enviar código SMS al teléfono
+                    <button class="btn <?= $isWhatsappChannel ? 'btn-whatsapp' : 'btn-primary' ?> w-100" type="submit"<?= !$smsReady ? ' disabled' : '' ?>>
+                        <i class="bi <?= $isWhatsappChannel ? 'bi-whatsapp' : 'bi-chat-square-text-fill' ?> me-1" aria-hidden="true"></i>
+                        <?= $isWhatsappChannel ? 'Enviar código por WhatsApp' : 'Enviar código al teléfono' ?>
                     </button>
                 </form>
             <?php else: ?>
+                <?php if (is_string($smsWhatsappUrl) && $smsWhatsappUrl !== ''): ?>
+                    <div class="whatsapp-dispatch-box mb-3">
+                        <a class="btn btn-whatsapp w-100" href="<?= e($smsWhatsappUrl) ?>" target="_blank" rel="noopener noreferrer">
+                            <i class="bi bi-whatsapp me-1" aria-hidden="true"></i>
+                            Abrir WhatsApp y recibir el código (<?= e($maskedPhone) ?>)
+                        </a>
+                        <div class="form-text text-center mt-2 mb-0">
+                            Se abrirá WhatsApp hacia tu número registrado con el código listo. Envíalo a tu chat e ingrésalo abajo.
+                        </div>
+                    </div>
+                <?php endif; ?>
+
                 <form method="post" action="recuperar.php" class="auth-form mb-3">
                     <?= csrf_field() ?>
                     <input type="hidden" name="accion" value="verificar_codigo_telefono">
 
                     <div class="mb-3">
-                        <label class="form-label" for="codigo_telefono">Código SMS de 6 dígitos</label>
+                        <label class="form-label" for="codigo_telefono">Código de 6 dígitos</label>
                         <input class="form-control otp-input" type="text" id="codigo_telefono" name="codigo_telefono" required
                                minlength="6" maxlength="6" pattern="[0-9]{6}" inputmode="numeric"
                                autocomplete="one-time-code" placeholder="000000" autofocus>
                         <div class="form-text">
-                            <?= $smsMode === 'demo'
-                                ? 'Ingrese el código de 6 dígitos mostrado en la vista previa SMS.'
-                                : 'Revise los mensajes SMS recibidos en su teléfono móvil.' ?>
+                            <?= $isWhatsappChannel
+                                ? 'Ingresa el código de 6 dígitos recibido en tu WhatsApp.'
+                                : 'Revisa los mensajes SMS recibidos en tu teléfono móvil.' ?>
                         </div>
                     </div>
 
                     <button class="btn btn-primary w-100" type="submit">
                         <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
-                        Verificar código SMS
+                        Verificar código
                     </button>
                 </form>
 
@@ -426,7 +433,7 @@ require __DIR__ . '/includes/auth_header.php';
                             data-cooldown="<?= $smsResendWait ?>"<?= $smsResendWait > 0 ? ' disabled' : '' ?>>
                         <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
                         <span id="resendCodeLabel">
-                            <?= $smsResendWait > 0 ? "Reenviar código ({$smsResendWait}s)" : 'Reenviar código SMS' ?>
+                            <?= $smsResendWait > 0 ? "Reenviar código ({$smsResendWait}s)" : e($resendDefaultText) ?>
                         </span>
                     </button>
                 </form>
@@ -509,16 +516,6 @@ require __DIR__ . '/includes/auth_header.php';
             }, 1000);
         }
     }
-
-    const autofillBtn = document.getElementById('btnAutofillSms');
-    const smsInput = document.getElementById('codigo_telefono');
-    autofillBtn?.addEventListener('click', () => {
-        const code = autofillBtn.getAttribute('data-sms-code') || '';
-        if (smsInput && code) {
-            smsInput.value = code;
-            smsInput.focus();
-        }
-    });
 })();
 </script>
 <?php endif; ?>
