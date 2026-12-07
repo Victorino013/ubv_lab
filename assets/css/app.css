@@ -1520,10 +1520,16 @@ select option {
     padding: .55rem 0;
 }
 
+.panel-actions:has(> .btn.d-none:only-child) {
+    display: none;
+}
+
 .module-tabs-wrapper {
-    flex: 1;
+    flex: 1 1 260px;
     min-width: 0;
+    max-width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
 }
 
@@ -1534,6 +1540,7 @@ select option {
 .settings-tabs-bar {
     border-bottom: 1px solid var(--surface-border);
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
 }
 
@@ -1554,6 +1561,7 @@ select option {
 
 .entity-tabs .nav-item {
     margin: 0;
+    flex: 0 0 auto;
 }
 
 .entity-tab-btn {
@@ -3838,8 +3846,21 @@ body.ui-compact .table-footer {
     }
 
     .panel-head {
+        flex-direction: column;
+        align-items: stretch;
         padding: 0 .85rem;
         gap: 0;
+    }
+
+    .module-tabs-wrapper {
+        flex: none;
+        width: 100%;
+    }
+
+    .entity-tab-btn {
+        padding: .72rem .68rem;
+        font-size: .8rem;
+        gap: .38rem;
     }
 
     .panel-actions {
